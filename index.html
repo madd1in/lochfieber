@@ -1,0 +1,2393 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>LOCHFIEBER</title>
+<style>
+  :root{
+    --gruen-dunkel:#123822;
+    --gruen-mittel:#2f7d47;
+    --gruen-hell:#57b874;
+    --gold:#e3a940;
+    --gold-dunkel:#a97620;
+    --creme:#f4ecd8;
+    --nacht:#131a30;
+    --terra:#c1703f;
+    --eis:#bfe6ec;
+    --tinte:#0b120c;
+    --rot:#c1443c;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{
+    margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+    background:var(--tinte);
+    font-family:'Segoe UI', Verdana, Arial, sans-serif;
+    color:var(--creme);
+    touch-action:none;
+    user-select:none;
+  }
+  #app{position:fixed; inset:0; width:100%; height:100%;}
+  canvas#gl{position:absolute; inset:0; display:block; width:100%; height:100%;}
+
+  .titelschrift{
+    font-family:'Arial Black', 'Segoe UI Black', sans-serif;
+    font-weight:900;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    background:linear-gradient(180deg,#fff6df 0%, var(--gold) 55%, var(--gold-dunkel) 100%);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+    text-shadow:0 0 1px rgba(0,0,0,0.2);
+    filter:drop-shadow(0 3px 0 #6b3f10) drop-shadow(0 6px 10px rgba(0,0,0,0.45));
+  }
+
+  /* ---------- Overlays generisch ---------- */
+  .overlay{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at 50% 20%, rgba(23,60,36,0.55), rgba(4,10,6,0.88));
+    backdrop-filter:blur(2px);
+    z-index:20;
+    opacity:0; pointer-events:none;
+    transition:opacity .35s ease;
+  }
+  .overlay.aktiv{opacity:1; pointer-events:all;}
+  .panel{
+    background:linear-gradient(160deg, #1c4a2c, #0e2818 65%);
+    border:2px solid rgba(227,169,64,0.55);
+    border-radius:18px;
+    box-shadow:0 20px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08);
+    padding:28px 32px 32px;
+    max-width:min(92vw, 480px);
+    text-align:center;
+    position:relative;
+  }
+  .panel::before{
+    content:"";
+    position:absolute; inset:6px;
+    border:1px dashed rgba(244,236,216,0.18);
+    border-radius:13px;
+    pointer-events:none;
+  }
+
+  h1.logo{font-size:clamp(2.4rem,9vw,3.6rem); margin:0 0 2px; line-height:0.95;}
+  .untertitel{font-size:0.78rem; letter-spacing:0.32em; color:var(--gold); opacity:0.85; margin-bottom:18px; text-transform:uppercase;}
+
+  .fahnen-signatur{width:120px; height:70px; margin:6px auto 14px; display:block;}
+
+  button.btn{
+    font-family:inherit; font-weight:700; font-size:1rem;
+    letter-spacing:0.03em;
+    color:var(--tinte);
+    background:linear-gradient(180deg,#f6d888, var(--gold) 55%, var(--gold-dunkel));
+    border:none; border-radius:10px;
+    padding:13px 22px;
+    margin:6px 0;
+    width:100%;
+    cursor:pointer;
+    box-shadow:0 4px 0 #7a5314, 0 8px 16px rgba(0,0,0,0.35);
+    transition:transform .08s ease, box-shadow .08s ease;
+  }
+  button.btn:active{transform:translateY(3px); box-shadow:0 1px 0 #7a5314, 0 3px 8px rgba(0,0,0,0.3);}
+  button.btn.sekundaer{
+    background:linear-gradient(180deg,#2f7d47,#1c4a2c);
+    color:var(--creme);
+    box-shadow:0 4px 0 #0e2818, 0 8px 16px rgba(0,0,0,0.35);
+  }
+  button.btn.sekundaer:active{box-shadow:0 1px 0 #0e2818, 0 3px 8px rgba(0,0,0,0.3);}
+  button.btn.klein{width:auto; padding:9px 16px; font-size:0.85rem;}
+  .btn-reihe{display:flex; gap:10px;}
+  .btn-reihe button{flex:1;}
+
+  .hinweis-text{font-size:0.85rem; line-height:1.5; opacity:0.9; text-align:left; margin:10px 0;}
+  .hinweis-text b{color:var(--gold);}
+
+  /* ---------- Lochauswahl ---------- */
+  .lochgrid{display:grid; grid-template-columns:repeat(6,1fr); gap:8px; margin:14px 0;}
+  .lochkachel{
+    aspect-ratio:1; border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:linear-gradient(160deg,#2f7d47,#123822);
+    border:1px solid rgba(244,236,216,0.25);
+    font-weight:700; cursor:pointer; position:relative;
+    font-size:0.95rem;
+  }
+  .lochkachel.gesperrt{opacity:0.35; cursor:not-allowed; filter:grayscale(0.6);}
+  .lochkachel .sterne{font-size:0.55rem; color:var(--gold); letter-spacing:1px;}
+  .weltentabs{display:flex; gap:6px; margin-bottom:10px;}
+  .weltentab{flex:1; padding:7px 4px; border-radius:8px; font-size:0.72rem; text-align:center; cursor:pointer; border:1px solid rgba(244,236,216,0.2); opacity:0.55;}
+  .weltentab.aktiv{opacity:1; background:rgba(227,169,64,0.18); border-color:var(--gold);}
+
+  /* ---------- HUD ---------- */
+  #hud{
+    position:absolute; top:0; left:0; right:0; padding:10px 14px;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    z-index:10; pointer-events:none;
+    font-size:0.9rem;
+  }
+  .hud-box{
+    background:rgba(11,18,12,0.55);
+    border:1px solid rgba(227,169,64,0.4);
+    border-radius:10px;
+    padding:7px 12px;
+    backdrop-filter:blur(3px);
+    line-height:1.35;
+  }
+  .hud-box .label{font-size:0.62rem; letter-spacing:0.15em; color:var(--gold); text-transform:uppercase; opacity:0.85;}
+  .hud-box .wert{font-size:1.15rem; font-weight:700;}
+  #hud-pause{pointer-events:all; cursor:pointer; width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(11,18,12,0.55); border:1px solid rgba(227,169,64,0.4);}
+
+  #kraftmesser-wrap{
+    position:absolute; bottom:26px; left:50%; transform:translateX(-50%);
+    width:min(70vw,320px); height:16px;
+    background:rgba(11,18,12,0.6); border:1px solid rgba(227,169,64,0.5); border-radius:9px;
+    overflow:hidden; z-index:10; opacity:0; transition:opacity .15s;
+  }
+  #kraftmesser-wrap.sichtbar{opacity:1;}
+  #kraftmesser-fuell{width:0%; height:100%; background:linear-gradient(90deg,#57b874,#e3a940 65%, var(--rot)); transition:width .03s linear;}
+
+  #schlagzahl-anzeige{
+    position:absolute; bottom:50px; left:50%; transform:translateX(-50%);
+    font-size:0.75rem; opacity:0.8; z-index:10; letter-spacing:0.05em;
+  }
+
+  #richtungshinweis{
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    font-size:0.8rem; color:var(--creme); opacity:0.55; z-index:9;
+    pointer-events:none; text-align:center; letter-spacing:0.05em;
+  }
+
+  #kamera-btn{
+    position:absolute; top:64px; right:14px; z-index:10; pointer-events:all;
+    background:rgba(11,18,12,0.55); border:1px solid rgba(227,169,64,0.4); border-radius:8px;
+    color:var(--creme); font-size:0.7rem; padding:6px 9px; cursor:pointer;
+  }
+
+  /* ---------- Loch-Ergebnis ---------- */
+  .wertung-tag{
+    font-size:1.5rem; font-weight:900; text-transform:uppercase; letter-spacing:0.05em;
+    margin:8px 0 4px; text-shadow:0 2px 6px rgba(0,0,0,0.4);
+  }
+  .wertung-tag.perfekt{color:#ffe27a;}
+  .wertung-tag.gut{color:var(--gruen-hell);}
+  .wertung-tag.ok{color:var(--creme);}
+  .wertung-tag.schlecht{color:var(--terra);}
+
+  .punktetabelle{width:100%; border-collapse:collapse; margin:14px 0; font-size:0.85rem;}
+  .punktetabelle td{padding:4px 6px; border-bottom:1px solid rgba(244,236,216,0.12);}
+  .punktetabelle td:last-child{text-align:right; font-weight:700;}
+
+  .erfolge-liste{max-height:52vh; overflow-y:auto; margin:12px 0; text-align:left;}
+  .erfolg-eintrag{
+    display:flex; align-items:center; gap:10px;
+    padding:9px 10px; margin-bottom:6px; border-radius:9px;
+    background:rgba(11,18,12,0.4); border:1px solid rgba(244,236,216,0.12);
+  }
+  .erfolg-eintrag.frei{border-color:rgba(227,169,64,0.6); background:rgba(227,169,64,0.1);}
+  .erfolg-icon{font-size:1.4rem; width:30px; text-align:center; flex-shrink:0;}
+  .erfolg-eintrag.gesperrt .erfolg-icon{opacity:0.3;}
+  .erfolg-text .titel{font-weight:700; font-size:0.88rem;}
+  .erfolg-eintrag.gesperrt .erfolg-text{opacity:0.45;}
+  .erfolg-text .beschreibung{font-size:0.72rem; opacity:0.75;}
+
+  #ladebalken-wrap{
+    position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:var(--tinte); z-index:50;
+  }
+  #ladebalken-aussen{width:min(60vw,300px); height:10px; border:1px solid var(--gold); border-radius:6px; overflow:hidden; margin-top:18px;}
+  #ladebalken-innen{width:0%; height:100%; background:var(--gold); transition:width .2s;}
+
+  .versteckt{display:none !important;}
+
+  #toast{
+    position:absolute; top:16px; left:50%; transform:translateX(-50%) translateY(-20px);
+    background:rgba(11,18,12,0.85); border:1px solid var(--gold); border-radius:9px;
+    padding:8px 16px; font-size:0.8rem; z-index:30; opacity:0; transition:all .3s;
+    pointer-events:none;
+  }
+  #toast.zeigen{opacity:1; transform:translateX(-50%) translateY(0);}
+
+  @media (max-width:480px){
+    .panel{padding:20px 18px 24px;}
+    .lochgrid{grid-template-columns:repeat(6,1fr); gap:6px;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <button id="mute-btn" style="position:absolute; top:14px; left:14px; z-index:25; width:38px; height:38px; border-radius:50%; background:rgba(11,18,12,0.55); border:1px solid rgba(227,169,64,0.4); color:#f4ecd8; font-size:1rem; cursor:pointer;">🔊</button>
+
+  <!-- LADEBILDSCHIRM -->
+  <div id="ladebalken-wrap">
+    <div class="titelschrift" style="font-size:2.2rem;">LOCHFIEBER</div>
+    <div id="ladebalken-aussen"><div id="ladebalken-innen"></div></div>
+    <div style="font-size:0.7rem; opacity:0.6; margin-top:10px; letter-spacing:0.1em;">BAHN WIRD PRÄPARIERT…</div>
+  </div>
+
+  <!-- HAUPTMENÜ -->
+  <div class="overlay" id="menu-hauptmenu">
+    <div class="panel">
+      <svg class="fahnen-signatur" viewBox="0 0 120 70" id="signatur-svg">
+        <path id="signatur-pfad" d="M6,64 C30,20 60,58 114,10" fill="none" stroke="#e3a940" stroke-width="2.2" stroke-dasharray="4,4" stroke-linecap="round"/>
+        <circle cx="6" cy="64" r="4.5" fill="#f4ecd8"/>
+        <g transform="translate(108,4)">
+          <line x1="6" y1="0" x2="6" y2="24" stroke="#f4ecd8" stroke-width="1.6"/>
+          <path d="M6,0 L22,5 L6,10 Z" fill="#c1443c"/>
+        </g>
+      </svg>
+      <h1 class="logo titelschrift">Loch<br>fieber</h1>
+      <div class="untertitel">18 Löcher · 3 Welten · voller Einsatz</div>
+      <button class="btn" id="btn-neues-spiel">Neue Runde</button>
+      <button class="btn sekundaer" id="btn-lochauswahl">Lochauswahl</button>
+      <button class="btn sekundaer" id="btn-bestenliste">Bestenliste</button>
+      <button class="btn sekundaer" id="btn-erfolge">Erfolge</button>
+      <button class="btn sekundaer" id="btn-anleitung">Anleitung</button>
+      <button class="btn versteckt" id="btn-geheimloch" style="background:linear-gradient(180deg,#d8c8ff,#8f6fd3 55%,#5a3f96); box-shadow:0 4px 0 #3a2860, 0 8px 16px rgba(0,0,0,0.35); color:#fff;">🌙 Geheimloch</button>
+    </div>
+  </div>
+
+  <!-- ANLEITUNG -->
+  <div class="overlay" id="menu-anleitung">
+    <div class="panel">
+      <h1 class="logo titelschrift" style="font-size:1.6rem;">Anleitung</h1>
+      <div class="hinweis-text">
+        <b>Schlagen:</b> Irgendwo aufs Feld tippen (oder Maustaste halten) und nach unten ziehen. Je weiter gezogen, desto härter der Schlag.<br><br>
+        <b>Zielen:</b> Seitwärts ziehen dreht die Blickrichtung und damit die Schlagrichtung. Der Knopf oben rechts wechselt zur Vogelperspektive.<br><br>
+        <b>Ziel:</b> So wenig Schläge wie möglich pro Loch. Unter Par ist stark, drüber ist auch okay – Hauptsache der Ball fällt irgendwann rein.<br><br>
+        <b>Wasser & Abgründe:</b> Kosten einen Strafschlag und der Ball wird zurückgesetzt.
+      </div>
+      <button class="btn" id="btn-anleitung-zurueck">Verstanden</button>
+    </div>
+  </div>
+
+  <!-- LOCHAUSWAHL -->
+  <div class="overlay" id="menu-lochauswahl">
+    <div class="panel" style="max-width:min(94vw,560px);">
+      <h1 class="logo titelschrift" style="font-size:1.6rem;">Lochauswahl</h1>
+      <div class="weltentabs" id="weltentabs"></div>
+      <div class="lochgrid" id="lochgrid"></div>
+      <button class="btn sekundaer" id="btn-lochauswahl-zurueck">Zurück</button>
+    </div>
+  </div>
+
+  <!-- BESTENLISTE -->
+  <div class="overlay" id="menu-bestenliste">
+    <div class="panel">
+      <h1 class="logo titelschrift" style="font-size:1.6rem;">Bestenliste</h1>
+      <table class="punktetabelle" id="bestenliste-tabelle"></table>
+      <button class="btn sekundaer" id="btn-bestenliste-zurueck">Zurück</button>
+    </div>
+  </div>
+
+  <!-- ERFOLGE -->
+  <div class="overlay" id="menu-erfolge">
+    <div class="panel" style="max-width:min(94vw,480px);">
+      <h1 class="logo titelschrift" style="font-size:1.6rem;">Erfolge</h1>
+      <div class="untertitel" id="erfolge-fortschritt">0 / 0 freigeschaltet</div>
+      <div class="erfolge-liste" id="erfolge-liste"></div>
+      <button class="btn sekundaer" id="btn-erfolge-zurueck">Zurück</button>
+    </div>
+  </div>
+
+  <!-- PAUSE -->
+  <div class="overlay" id="menu-pause">
+    <div class="panel">
+      <h1 class="logo titelschrift" style="font-size:1.8rem;">Pause</h1>
+      <button class="btn" id="btn-weiterspielen">Weiterspielen</button>
+      <button class="btn sekundaer" id="btn-neustart-loch">Loch neu starten</button>
+      <button class="btn sekundaer" id="btn-pause-hauptmenu">Zum Hauptmenü</button>
+    </div>
+  </div>
+
+  <!-- LOCH GESCHAFFT -->
+  <div class="overlay" id="menu-lochgeschafft">
+    <div class="panel">
+      <div class="untertitel" id="lg-lochnummer">LOCH 1</div>
+      <div class="wertung-tag" id="lg-wertung">PAR</div>
+      <table class="punktetabelle">
+        <tr><td>Schläge</td><td id="lg-schlaege">0</td></tr>
+        <tr><td>Par</td><td id="lg-par">0</td></tr>
+        <tr><td>Gesamt</td><td id="lg-gesamt">0</td></tr>
+      </table>
+      <button class="btn" id="btn-naechstes-loch">Nächstes Loch</button>
+      <button class="btn sekundaer" id="btn-lochgeschafft-menu">Hauptmenü</button>
+    </div>
+  </div>
+
+  <!-- RUNDE FERTIG -->
+  <div class="overlay" id="menu-rundefertig">
+    <div class="panel">
+      <h1 class="logo titelschrift" style="font-size:1.8rem;">Geschafft!</h1>
+      <div class="untertitel" id="rf-neuerrekord">18 Löcher gespielt</div>
+      <table class="punktetabelle">
+        <tr><td>Gesamtschläge</td><td id="rf-gesamt">0</td></tr>
+        <tr><td>Par gesamt</td><td id="rf-par">0</td></tr>
+        <tr><td>Differenz</td><td id="rf-diff">0</td></tr>
+      </table>
+      <button class="btn" id="btn-rf-nochmal">Nochmal spielen</button>
+      <button class="btn sekundaer" id="btn-rf-menu">Hauptmenü</button>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="versteckt">
+    <div class="hud-box">
+      <div class="label">Loch</div>
+      <div class="wert" id="hud-loch">1 / 18</div>
+    </div>
+    <div id="hud-pause">⏸</div>
+    <div class="hud-box" style="text-align:right;">
+      <div class="label">Schläge · Par</div>
+      <div class="wert"><span id="hud-schlaege">0</span> · <span id="hud-par">3</span></div>
+    </div>
+  </div>
+  <button id="kamera-btn" class="versteckt">📷 ANSICHT</button>
+  <div id="richtungshinweis" class="versteckt">Ball berühren und ziehen, um zu schlagen</div>
+  <div id="kraftmesser-wrap"><div id="kraftmesser-fuell"></div></div>
+  <div id="schlagzahl-anzeige" class="versteckt"></div>
+
+  <div id="toast"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ============================================================
+// AUDIO-ENGINE — vollständig prozedural, keine externen Dateien
+// ============================================================
+const Audio_ = {
+  ctx:null, musikGain:null, sfxGain:null,
+  musikNodes:[], musikTimer:null, aktuelleWelt:-1, stumm:false,
+
+  init(){
+    try{
+      this.ctx = new (window.AudioContext||window.webkitAudioContext)();
+      this.musikGain = this.ctx.createGain();
+      this.musikGain.gain.value = 0.5;
+      this.musikGain.connect(this.ctx.destination);
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = 0.17;
+      this.sfxGain.connect(this.ctx.destination);
+    }catch(e){ console.warn('Audio nicht verfügbar', e); }
+  },
+  resume(){ if(this.ctx && this.ctx.state==='suspended') this.ctx.resume(); },
+  setStumm(v){
+    this.stumm = v;
+    if(this.musikGain) this.musikGain.gain.value = v?0:0.5;
+    if(this.sfxGain) this.sfxGain.gain.value = v?0:0.17;
+  },
+
+  // ---------- einfache SFX-Bausteine ----------
+  _ton(freq, dauer, typ='sine', gainMul=1, freqEnd=null, delay=0){
+    if(!this.ctx) return;
+    const t0 = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = typ;
+    osc.frequency.setValueAtTime(freq, t0);
+    if(freqEnd!==null) osc.frequency.exponentialRampToValueAtTime(Math.max(freqEnd,1), t0+dauer);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gainMul, t0+0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0+dauer);
+    osc.connect(g); g.connect(this.sfxGain);
+    osc.start(t0); osc.stop(t0+dauer+0.02);
+  },
+  _rauschen(dauer, gainMul=1, delay=0, filterFreq=2000){
+    if(!this.ctx) return;
+    const t0 = this.ctx.currentTime + delay;
+    const bufferSize = Math.floor(this.ctx.sampleRate*dauer);
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for(let i=0;i<bufferSize;i++) data[i] = (Math.random()*2-1) * (1 - i/bufferSize);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type='lowpass'; filt.frequency.value = filterFreq;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(gainMul, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0+dauer);
+    src.connect(filt); filt.connect(g); g.connect(this.sfxGain);
+    src.start(t0);
+  },
+
+  // ---------- konkrete Spiel-Sounds ----------
+  putt(staerke){ // staerke 0..1
+    this._ton(140+staerke*90, 0.09, 'triangle', Math.min(1,0.4+staerke*0.8), 60);
+    this._rauschen(0.05, 0.5*staerke+0.1, 0, 1200);
+  },
+  rollGeraeusch(){ /* wird über continuousRoll gesteuert, siehe unten */ },
+  wandBounce(intensitaet){
+    this._ton(320+intensitaet*200, 0.06, 'square', Math.min(0.7,0.15+intensitaet*0.4), 180);
+  },
+  lochVersenkt(){
+    this._ton(523.25,0.11,'sine',0.7,undefined,0);
+    this._ton(659.25,0.11,'sine',0.7,undefined,0.09);
+    this._ton(783.99,0.16,'sine',0.8,undefined,0.18);
+    this._ton(1046.5,0.22,'sine',0.9,undefined,0.30);
+  },
+  wasserPlatsch(){
+    this._rauschen(0.35,0.8,0,900);
+    this._ton(200,0.3,'sine',0.4,60);
+  },
+  teleport(){
+    this._ton(300,0.18,'sawtooth',0.5,900);
+    this._ton(900,0.18,'sawtooth',0.4,300,0.05);
+  },
+  windmuehleTick(){
+    this._ton(700,0.03,'square',0.12,600);
+  },
+  uiKlick(){
+    this._ton(880,0.05,'square',0.3,1200);
+  },
+  uiZurueck(){
+    this._ton(440,0.06,'square',0.25,300);
+  },
+  fanfare(gut){
+    if(gut){
+      [523.25,659.25,783.99,1046.5,1318.5].forEach((f,i)=>this._ton(f,0.2,'triangle',0.55,undefined,i*0.09));
+    } else {
+      [392,349.2,293.7].forEach((f,i)=>this._ton(f,0.25,'triangle',0.45,undefined,i*0.12));
+    }
+  },
+  holeInOneFanfare(){
+    [523.25,783.99,1046.5,1318.5,1567.98,2093].forEach((f,i)=>this._ton(f,0.22,'triangle',0.6,undefined,i*0.075));
+  },
+  putterSchwung(staerke){
+    this._rauschen(0.14, Math.min(0.6,0.2+staerke*0.5), 0, 2600);
+  },
+  erfolgFreigeschaltet(){
+    [392,523.25,659.25,783.99,1046.5].forEach((f,i)=>this._ton(f,0.16,'triangle',0.5,undefined,i*0.075));
+    this._rauschen(0.3,0.25,0.32,3000);
+  },
+  bandenschussBonus(){
+    this._ton(660,0.09,'square',0.4,1400,0);
+    this._ton(990,0.12,'square',0.45,1900,0.07);
+  },
+  ambienteGarten(){
+    const basis = 1200+Math.random()*900;
+    this._ton(basis,0.09,'sine',0.09,basis*1.5,0);
+    this._ton(basis*1.4,0.07,'sine',0.06,basis*1.9,0.09);
+  },
+  ambienteWueste(){
+    this._rauschen(1.1, 0.06, 0, 500+Math.random()*300);
+  },
+  ambienteKosmo(){
+    this._ton(1600+Math.random()*400,0.22,'sine',0.05,900);
+  },
+
+  // ---------- rollendes Ball-Geräusch (kontinuierlich) ----------
+  _rollOsc:null, _rollGain:null, _rollFilter:null,
+  rollStart(){
+    if(!this.ctx || this._rollOsc) return;
+    this._rollOsc = this.ctx.createOscillator();
+    this._rollOsc.type='sawtooth';
+    this._rollOsc.frequency.value = 40;
+    this._rollFilter = this.ctx.createBiquadFilter();
+    this._rollFilter.type='lowpass';
+    this._rollFilter.frequency.value = 300;
+    this._rollGain = this.ctx.createGain();
+    this._rollGain.gain.value = 0;
+    this._rollOsc.connect(this._rollFilter);
+    this._rollFilter.connect(this._rollGain);
+    this._rollGain.connect(this.sfxGain);
+    this._rollOsc.start();
+  },
+  rollUpdate(speed){ // speed in Welteinheiten/s
+    if(!this._rollGain) return;
+    const norm = Math.min(1, speed/14);
+    this._rollGain.gain.setTargetAtTime(norm*0.5, this.ctx.currentTime, 0.05);
+    this._rollFilter.frequency.setTargetAtTime(250+norm*900, this.ctx.currentTime, 0.08);
+    this._rollOsc.frequency.setTargetAtTime(30+norm*35, this.ctx.currentTime, 0.08);
+  },
+  rollStop(){
+    if(!this._rollGain) return;
+    this._rollGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+  },
+
+  // ---------- prozedurale Hintergrundmusik je Welt ----------
+  starteMusik(weltIndex){
+    if(!this.ctx) return;
+    if(this.aktuelleWelt===weltIndex && this.musikTimer) return;
+    this.stoppeMusik();
+    this.aktuelleWelt = weltIndex;
+    const skalen = [
+      [261.6,293.7,329.6,392.0,440.0,523.3], // Welt 0: Garten - C-Dur pentatonisch
+      [220.0,246.9,277.2,329.6,370.0,440.0], // Welt 1: Wüste - A phrygisch-ish
+      [196.0,233.1,261.6,311.1,349.2,392.0]  // Welt 2: Kosmo - G moll
+    ];
+    const skala = skalen[weltIndex%skalen.length];
+    let schritt = 0;
+    const bpmDelay = weltIndex===2? 0.42 : (weltIndex===1? 0.5 : 0.46);
+
+    const spieleSchritt = ()=>{
+      if(this.stumm){ } // stumm-Flag beeinflusst nur Gain, Ablauf läuft weiter
+      const t0 = this.ctx.currentTime;
+      // Basslinie
+      const basIdx = [0,0,3,2][schritt%4];
+      const bo = this.ctx.createOscillator(); const bg = this.ctx.createGain();
+      bo.type='triangle'; bo.frequency.value = skala[basIdx]/2;
+      bg.gain.setValueAtTime(0.0001,t0);
+      bg.gain.exponentialRampToValueAtTime(0.55,t0+0.02);
+      bg.gain.exponentialRampToValueAtTime(0.0001,t0+bpmDelay*0.9);
+      bo.connect(bg); bg.connect(this.musikGain);
+      bo.start(t0); bo.stop(t0+bpmDelay);
+      this.musikNodes.push(bo);
+
+      // Percussion (leichtes Hi-Hat-Ticken für rhythmische Tiefe)
+      if(schritt%2===1){
+        const hatBuf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate*0.035), this.ctx.sampleRate);
+        const hatData = hatBuf.getChannelData(0);
+        for(let i=0;i<hatData.length;i++) hatData[i] = (Math.random()*2-1)*(1-i/hatData.length);
+        const hatSrc = this.ctx.createBufferSource(); hatSrc.buffer = hatBuf;
+        const hatFilt = this.ctx.createBiquadFilter(); hatFilt.type='highpass'; hatFilt.frequency.value=4500;
+        const hatGain = this.ctx.createGain();
+        hatGain.gain.setValueAtTime(schritt%4===1?0.16:0.09, t0);
+        hatGain.gain.exponentialRampToValueAtTime(0.0001, t0+0.035);
+        hatSrc.connect(hatFilt); hatFilt.connect(hatGain); hatGain.connect(this.musikGain);
+        hatSrc.start(t0);
+      }
+
+      // Melodie (nicht jeden Schritt)
+      if(schritt%2===0 || Math.random()<0.4){
+        const idx = Math.floor(Math.random()*skala.length);
+        const mo = this.ctx.createOscillator(); const mg = this.ctx.createGain();
+        mo.type = weltIndex===2?'sine':'triangle';
+        mo.frequency.value = skala[idx]*(Math.random()<0.3?2:1);
+        mg.gain.setValueAtTime(0.0001,t0);
+        mg.gain.exponentialRampToValueAtTime(0.22,t0+0.03);
+        mg.gain.exponentialRampToValueAtTime(0.0001,t0+bpmDelay*1.6);
+        mo.connect(mg); mg.connect(this.musikGain);
+        mo.start(t0); mo.stop(t0+bpmDelay*1.7);
+        this.musikNodes.push(mo);
+      }
+      this.musikNodes = this.musikNodes.filter(n=>n);
+      schritt++;
+    };
+    spieleSchritt();
+    this.musikTimer = setInterval(spieleSchritt, bpmDelay*1000);
+  },
+  stoppeMusik(){
+    if(this.musikTimer){ clearInterval(this.musikTimer); this.musikTimer=null; }
+    this.aktuelleWelt = -1;
+  }
+};
+
+
+// ============================================================
+// LEVEL-BUILDER — erzeugt 3D-Geometrie aus Datenbeschreibungen
+// ============================================================
+const WELT_THEMEN = [
+  { name:'Grüner Garten', boden:0x3d8b52, bodenAlt:0x2f7d47, wand:0xf4ecd8, wandStreifen:0xc1443c,
+    himmel:0x8fd3f4, himmelUnten:0xe8f6ff, nebel:0xbfe3f7, licht:0xfff4d6, ambient:0x7fb8dc, sand:0xd9c48f, deko:0x2c5c1f },
+  { name:'Wüsten-Canyon', boden:0xd8ad74, bodenAlt:0xc1703f, wand:0x8a5636, wandStreifen:0xf4ecd8,
+    himmel:0xf3c67e, himmelUnten:0xffe9c2, nebel:0xf0b25a, licht:0xffe4b0, ambient:0xd98c4a, sand:0xe8c890, deko:0x5c7a3d },
+  { name:'Kosmo-Arena', boden:0x232c45, bodenAlt:0x181f38, wand:0x3a4a7a, wandStreifen:0x6fd3ff,
+    himmel:0x0b0f24, himmelUnten:0x1c2550, nebel:0x141c3a, licht:0xaad4ff, ambient:0x4a5ba0, sand:0x2a3358, deko:0x6fd3ff },
+  { name:'Mitternachtsgrün', boden:0x1a2f4a, bodenAlt:0x14243a, wand:0x2e3a5c, wandStreifen:0xc9a6ff,
+    himmel:0x0a0a1a, himmelUnten:0x1e1440, nebel:0x1e1440, licht:0xb8a6ff, ambient:0x6a5acd, sand:0x2a2a4a, deko:0xc9a6ff }
+];
+
+function grad(d){ return THREE.MathUtils.degToRad(d); }
+
+function erzeugeBodenTextur(farbHex, farbAltHex, typ){
+  const c = document.createElement('canvas'); c.width=256; c.height=256;
+  const ctx = c.getContext('2d');
+  const farb = '#'+farbHex.toString(16).padStart(6,'0');
+  const farbAlt = '#'+farbAltHex.toString(16).padStart(6,'0');
+  ctx.fillStyle = farb; ctx.fillRect(0,0,256,256);
+  if(typ==='rasen'){
+    for(let i=0;i<900;i++){
+      ctx.fillStyle = Math.random()<0.5? farb: farbAlt;
+      ctx.globalAlpha = 0.25+Math.random()*0.3;
+      const x=Math.random()*256, y=Math.random()*256;
+      ctx.fillRect(x,y,2+Math.random()*3,2+Math.random()*3);
+    }
+    // Mäh-Streifen
+    ctx.globalAlpha = 0.08;
+    for(let i=0;i<8;i++){ ctx.fillStyle= i%2===0?'#ffffff':'#000000'; ctx.fillRect(0,i*32,256,16); }
+  } else if(typ==='sand'){
+    ctx.globalAlpha=1;
+    for(let i=0;i<1400;i++){
+      ctx.fillStyle = Math.random()<0.5? farb: farbAlt;
+      ctx.globalAlpha = 0.15+Math.random()*0.35;
+      const x=Math.random()*256, y=Math.random()*256;
+      ctx.fillRect(x,y,1+Math.random()*2,1+Math.random()*2);
+    }
+  } else if(typ==='stein'){
+    ctx.globalAlpha=1;
+    for(let i=0;i<60;i++){
+      ctx.fillStyle = Math.random()<0.5? farb: farbAlt;
+      ctx.globalAlpha = 0.3+Math.random()*0.4;
+      const x=Math.random()*256, y=Math.random()*256, s=8+Math.random()*22;
+      ctx.beginPath(); ctx.moveTo(x,y);
+      for(let k=0;k<6;k++) ctx.lineTo(x+Math.cos(k)*s, y+Math.sin(k)*s);
+      ctx.closePath(); ctx.fill();
+    }
+  } else if(typ==='kosmo'){
+    ctx.globalAlpha=1;
+    ctx.strokeStyle = farbAlt; ctx.lineWidth=2; ctx.globalAlpha=0.5;
+    for(let i=0;i<=256;i+=32){ ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,256); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(256,i); ctx.stroke(); }
+    for(let i=0;i<40;i++){ ctx.globalAlpha=0.15+Math.random()*0.2; ctx.fillStyle='#ffffff'; const x=Math.random()*256,y=Math.random()*256; ctx.fillRect(x,y,1,1); }
+  } else if(typ==='eis'){
+    ctx.globalAlpha=1;
+    for(let i=0;i<30;i++){
+      ctx.strokeStyle= farbAlt; ctx.globalAlpha=0.2+Math.random()*0.2; ctx.lineWidth=1+Math.random()*2;
+      ctx.beginPath(); const x=Math.random()*256,y=Math.random()*256;
+      ctx.moveTo(x,y); ctx.lineTo(x+Math.random()*60-30, y+Math.random()*60-30); ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+const TEXTUR_CACHE = {};
+function holeBodenMaterial(themaIdx, typ){
+  const key = themaIdx+'_'+typ;
+  if(TEXTUR_CACHE[key]) return TEXTUR_CACHE[key];
+  const thema = WELT_THEMEN[themaIdx];
+  let farb = thema.boden, farbAlt = thema.bodenAlt;
+  if(typ==='sand') { farb=thema.sand; farbAlt=thema.bodenAlt; }
+  if(typ==='kosmo'){ farb=thema.boden; farbAlt=thema.wandStreifen; }
+  const tex = erzeugeBodenTextur(farb, farbAlt, typ);
+  const mat = new THREE.MeshStandardMaterial({map:tex, roughness:typ==='eis'?0.15:0.92, metalness:typ==='kosmo'?0.35:0.02});
+  TEXTUR_CACHE[key]=mat;
+  return mat;
+}
+
+// ---------- Grundformen ----------
+function baueBoden(gruppe, def, themaIdx, physik){
+  const typ = def.typ||'rasen';
+  const geo = new THREE.BoxGeometry(def.bx, 0.4, def.bz, 1,1,1);
+  const mat = holeBodenMaterial(themaIdx, typ);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(def.x, (def.y||0)-0.2, def.z);
+  mesh.rotation.x = grad(def.rx||0);
+  mesh.rotation.z = grad(def.rz||0);
+  mesh.receiveShadow = true;
+  mesh.userData.reibung = typ==='sand'?3.4:(typ==='eis'?0.25:1.0);
+  mesh.userData.istBoden = true;
+  gruppe.add(mesh);
+  physik.bodenMeshes.push(mesh);
+  return mesh;
+}
+
+function baueWand(gruppe, def, themaIdx){
+  const thema = WELT_THEMEN[themaIdx];
+  const h = def.by!=null?def.by:0.75;
+  const geo = new THREE.BoxGeometry(def.bx, h, def.bz);
+  const farbeKorpus = def.farbe!=null? def.farbe : thema.wand;
+  const mat = new THREE.MeshStandardMaterial({color:farbeKorpus, roughness:0.75});
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(def.x, (def.y||0)+h/2, def.z);
+  mesh.rotation.y = grad(def.ry||0);
+  mesh.castShadow = true; mesh.receiveShadow=true;
+  gruppe.add(mesh);
+  // Streifen-Deko oben drauf (nur wenn Bahnrand-Wand)
+  if(!def.keinStreifen){
+    const streifGeo = new THREE.BoxGeometry(def.bx*1.0, 0.06, Math.min(def.bz,def.bx)*1.0);
+    const streifMat = new THREE.MeshStandardMaterial({color:thema.wandStreifen, roughness:0.5, emissive:themaIdx===2?thema.wandStreifen:0x000000, emissiveIntensity:themaIdx===2?0.4:0});
+    // einfacher: dünner Streifen entlang der langen Kante oben
+    const lang = def.bx>=def.bz;
+    const sGeo = new THREE.BoxGeometry(lang?def.bx:0.08, 0.05, lang?0.08:def.bz);
+    const sMesh = new THREE.Mesh(sGeo, streifMat);
+    sMesh.position.set(def.x, (def.y||0)+h+0.03, def.z);
+    sMesh.rotation.y = grad(def.ry||0);
+    gruppe.add(sMesh);
+  }
+  return {x:def.x, z:def.z, bx:def.bx, bz:def.bz, ry:grad(def.ry||0), h};
+}
+
+function baueLoch(gruppe, def, themaIdx){
+  const thema = WELT_THEMEN[themaIdx];
+  // Loch selbst (dunkler Zylinder leicht eingelassen)
+  const lochGeo = new THREE.CylinderGeometry(0.34,0.30,0.3,20);
+  const lochMat = new THREE.MeshBasicMaterial({color:0x050505});
+  const loch = new THREE.Mesh(lochGeo, lochMat);
+  loch.position.set(def.x, -0.14, def.z);
+  gruppe.add(loch);
+  // Rand-Ring
+  const ringGeo = new THREE.TorusGeometry(0.35,0.045,8,20);
+  const ringMat = new THREE.MeshStandardMaterial({color:0xffffff, roughness:0.4});
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = Math.PI/2;
+  ring.position.set(def.x, 0.02, def.z);
+  gruppe.add(ring);
+  // Fahnenstange
+  const stangeGeo = new THREE.CylinderGeometry(0.025,0.025,2.0,6);
+  const stangeMat = new THREE.MeshStandardMaterial({color:0xe8e8e8, roughness:0.3, metalness:0.4});
+  const stange = new THREE.Mesh(stangeGeo, stangeMat);
+  stange.position.set(def.x, 1.0, def.z);
+  stange.castShadow = true;
+  gruppe.add(stange);
+  // Fähnchen
+  const fahnGeo = new THREE.PlaneGeometry(0.5,0.32);
+  const fahnMat = new THREE.MeshStandardMaterial({color:0xc1443c, side:THREE.DoubleSide, roughness:0.6});
+  const fahne = new THREE.Mesh(fahnGeo, fahnMat);
+  fahne.position.set(0.27,0,0);
+  const fahnenPivot = new THREE.Group();
+  fahnenPivot.position.set(def.x, 1.85, def.z);
+  fahnenPivot.add(fahne);
+  gruppe.add(fahnenPivot);
+  return {mesh:fahnenPivot, fahne};
+}
+
+function baueWasser(gruppe, def, themaIdx){
+  const geo = new THREE.BoxGeometry(def.bx,0.15,def.bz);
+  const mat = new THREE.MeshStandardMaterial({color:themaIdx===2?0x1a3a6a:0x2f7fc1, transparent:true, opacity:0.8, roughness:0.15, metalness:0.2});
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(def.x, (def.y!=null?def.y:0)-0.08, def.z);
+  gruppe.add(mesh);
+  return {x:def.x, z:def.z, bx:def.bx, bz:def.bz};
+}
+
+function baueBumper(gruppe, def, themaIdx){
+  const thema = WELT_THEMEN[themaIdx];
+  const r = def.r||0.5;
+  const geo = new THREE.CylinderGeometry(r,r,0.6,16);
+  const mat = new THREE.MeshStandardMaterial({color:def.farbe||thema.wandStreifen, roughness:0.4, emissive:def.farbe||thema.wandStreifen, emissiveIntensity:0.25});
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(def.x,0.3,def.z);
+  mesh.castShadow=true;
+  gruppe.add(mesh);
+  return {typ:'bumper', x:def.x, z:def.z, r, mesh, kraft:def.kraft||9};
+}
+
+function baueDeko(gruppe, def, themaIdx){
+  const thema = WELT_THEMEN[themaIdx];
+  const g = new THREE.Group();
+  if(def.typ==='baum'){
+    const stamm = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.16,0.9,6), new THREE.MeshStandardMaterial({color:0x6b4226,roughness:0.9}));
+    stamm.position.y=0.45; g.add(stamm);
+    const krone = new THREE.Mesh(new THREE.ConeGeometry(0.65,1.3,7), new THREE.MeshStandardMaterial({color:thema.deko,roughness:0.85}));
+    krone.position.y=1.35; krone.castShadow=true; g.add(krone);
+  } else if(def.typ==='kaktus'){
+    const koerper = new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.26,1.1,8), new THREE.MeshStandardMaterial({color:0x4c7a3d,roughness:0.85}));
+    koerper.position.y=0.55; koerper.castShadow=true; g.add(koerper);
+    for(let i=0;i<2;i++){
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.13,0.5,6), new THREE.MeshStandardMaterial({color:0x4c7a3d,roughness:0.85}));
+      arm.position.set(i===0?0.22:-0.22, 0.75, 0);
+      arm.rotation.z = i===0?-0.7:0.7;
+      g.add(arm);
+    }
+  } else if(def.typ==='stern'){
+    const geo = new THREE.OctahedronGeometry(0.12,0);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color:0xffffff, emissive:thema.wandStreifen, emissiveIntensity:0.8}));
+    mesh.position.y = 0.5+Math.random()*2;
+    g.add(mesh);
+    g.userData.schweben = true; g.userData.basisY = mesh.position.y;
+  } else if(def.typ==='fels'){
+    const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(def.groesse||0.5,0), new THREE.MeshStandardMaterial({color:thema.bodenAlt, roughness:0.95}));
+    mesh.position.y=(def.groesse||0.5)*0.6; mesh.rotation.set(Math.random(),Math.random(),Math.random()); mesh.castShadow=true;
+    g.add(mesh);
+  }
+  g.position.set(def.x, def.y||0, def.z);
+  gruppe.add(g);
+  return g;
+}
+
+function baueWindmuehle(gruppe, def, themaIdx){
+  const thema = WELT_THEMEN[themaIdx];
+  const pivot = new THREE.Group();
+  pivot.position.set(def.x, 0.42, def.z);
+  // Sockel/Haus
+  const haus = new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.34,0.85,8), new THREE.MeshStandardMaterial({color:0xe8ded0, roughness:0.8}));
+  haus.position.y=-0.0; haus.position.set(def.x,0.42,def.z); haus.castShadow=true;
+  gruppe.add(haus);
+  const dach = new THREE.Mesh(new THREE.ConeGeometry(0.4,0.4,8), new THREE.MeshStandardMaterial({color:0xc1443c,roughness:0.7}));
+  dach.position.set(def.x,0.84+0.2,def.z);
+  gruppe.add(dach);
+  // Flügelkreuz (das eigentliche Hindernis)
+  const fluegelGrp = new THREE.Group();
+  const balkenMat = new THREE.MeshStandardMaterial({color:thema.wandStreifen, roughness:0.5});
+  const laenge = def.laenge||2.6;
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(laenge,0.32,0.12), balkenMat);
+  const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.32,laenge), balkenMat);
+  fluegelGrp.add(b1); fluegelGrp.add(b2);
+  fluegelGrp.position.set(def.x, 0.5, def.z);
+  fluegelGrp.castShadow = true;
+  gruppe.add(fluegelGrp);
+  return {typ:'windmuehle', x:def.x, z:def.z, mesh:fluegelGrp, laenge, dicke:0.34, geschw:def.geschw||1.2, winkel:Math.random()*6.28};
+}
+
+function baueLoop(gruppe, def, themaIdx){
+  // Vertikale Schlaufe entlang der lokalen Fahrtrichtung (richtung: 'x' oder 'z')
+  const thema = WELT_THEMEN[themaIdx];
+  const r = def.r||1.8;
+  const richtung = def.richtung||'z';
+  const rohrGeo = new THREE.TorusGeometry(r, 0.42, 10, 28);
+  const rohrMat = new THREE.MeshStandardMaterial({color:thema.wand, roughness:0.55, metalness:0.15});
+  const mesh = new THREE.Mesh(rohrGeo, rohrMat);
+  mesh.position.set(def.x, r, def.z);
+  if(richtung==='z') mesh.rotation.y = Math.PI/2;
+  mesh.castShadow = true; mesh.receiveShadow=true;
+  // Leuchtstreifen
+  const streifGeo = new THREE.TorusGeometry(r, 0.06, 6, 28);
+  const streifMat = new THREE.MeshStandardMaterial({color:thema.wandStreifen, emissive:thema.wandStreifen, emissiveIntensity:0.6});
+  const streif1 = new THREE.Mesh(streifGeo, streifMat); streif1.position.copy(mesh.position); streif1.rotation.copy(mesh.rotation);
+  streif1.position.y += richtung==='z'? 0 : r*0.98; // grobe Deko, exakt egal
+  gruppe.add(mesh);
+  gruppe.add(streif1);
+  return {typ:'loop', x:def.x, z:def.z, r, richtung, eingang:def.eingang!==false};
+}
+
+function baueTeleporter(gruppe, def, themaIdx, farbeIdx){
+  const thema = WELT_THEMEN[themaIdx];
+  const farbe = farbeIdx===0? 0x6fd3ff : 0xff6fd3;
+  const ringGeo = new THREE.TorusGeometry(0.55,0.09,10,24);
+  const mat = new THREE.MeshStandardMaterial({color:farbe, emissive:farbe, emissiveIntensity:0.7, roughness:0.3});
+  const ring = new THREE.Mesh(ringGeo, mat);
+  ring.rotation.x = Math.PI/2;
+  ring.position.set(def.x, 0.12, def.z);
+  gruppe.add(ring);
+  const scheibeGeo = new THREE.CylinderGeometry(0.5,0.5,0.04,20);
+  const scheibeMat = new THREE.MeshStandardMaterial({color:farbe, transparent:true, opacity:0.35, emissive:farbe, emissiveIntensity:0.4});
+  const scheibe = new THREE.Mesh(scheibeGeo, scheibeMat);
+  scheibe.position.set(def.x, 0.05, def.z);
+  gruppe.add(scheibe);
+  return {mesh:ring, scheibe};
+}
+
+function baueBeweglichePlattform(gruppe, def, themaIdx){
+  const thema = WELT_THEMEN[themaIdx];
+  const geo = new THREE.BoxGeometry(def.bx, 0.35, def.bz);
+  const mat = holeBodenMaterial(themaIdx, themaIdx===2?'kosmo':'stein');
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow=true; mesh.receiveShadow=true;
+  gruppe.add(mesh);
+  return {typ:'plattform', x0:def.x, z0:def.z, y0:def.y||0, bx:def.bx, bz:def.bz,
+    achse:def.achse||'x', amplitude:def.amplitude||2, periode:def.periode||3.4, mesh, phase:def.phase||0};
+}
+
+function baueWippe(gruppe, def, themaIdx){
+  const thema = WELT_THEMEN[themaIdx];
+  const pivot = new THREE.Group();
+  pivot.position.set(def.x, def.y||0.15, def.z);
+  const geo = new THREE.BoxGeometry(def.bx, 0.25, def.bz);
+  const mat = holeBodenMaterial(themaIdx,'stein');
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow=true; mesh.receiveShadow=true;
+  pivot.add(mesh);
+  gruppe.add(pivot);
+  return {typ:'wippe', x:def.x, z:def.z, bx:def.bx, bz:def.bz, y:def.y||0.15, pivot,
+    achse:def.achse||'z', maxWinkel:grad(def.maxGrad||11), periode:def.periode||4.2};
+}
+
+function baueTunnel(gruppe, def, themaIdx){
+  const thema = WELT_THEMEN[themaIdx];
+  const richtung = def.richtung||'z';
+  const laenge = richtung==='z'? def.bz : def.bx;
+  const geo = new THREE.CylinderGeometry(def.r||1.4, def.r||1.4, laenge, 12, 1, true);
+  const mat = new THREE.MeshStandardMaterial({color:thema.wand, roughness:0.7, side:THREE.BackSide});
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(def.x, (def.r||1.4)*0.85, def.z);
+  if(richtung==='z') mesh.rotation.x = Math.PI/2; else mesh.rotation.z = Math.PI/2;
+  gruppe.add(mesh);
+  return mesh;
+}
+
+// ============================================================
+// Haupt-Build-Funktion für ein komplettes Level
+// ============================================================
+function baueLevel(scene, daten){
+  const gruppe = new THREE.Group();
+  const themaIdx = daten.welt;
+  const physik = { bodenMeshes:[], waende:[], hindernisse:[], wasser:[], plattformen:[], wippen:[], loops:[], teleporterPaare:[], bumper:[] };
+
+  (daten.boden||[]).forEach(d=> baueBoden(gruppe, d, themaIdx, physik));
+  (daten.waende||[]).forEach(d=> physik.waende.push(baueWand(gruppe, d, themaIdx)));
+  (daten.wasser||[]).forEach(d=> physik.wasser.push(baueWasser(gruppe, d, themaIdx)));
+  (daten.deko||[]).forEach(d=> baueDeko(gruppe, d, themaIdx));
+  (daten.bumper||[]).forEach(d=> physik.bumper.push(baueBumper(gruppe, d, themaIdx)));
+
+  (daten.windmuehlen||[]).forEach(d=> physik.hindernisse.push(baueWindmuehle(gruppe, d, themaIdx)));
+  (daten.loops||[]).forEach(d=> physik.loops.push(baueLoop(gruppe, d, themaIdx)));
+  (daten.plattformen||[]).forEach(d=> physik.plattformen.push(baueBeweglichePlattform(gruppe, d, themaIdx)));
+  (daten.wippen||[]).forEach(d=> physik.wippen.push(baueWippe(gruppe, d, themaIdx)));
+  (daten.tunnel||[]).forEach(d=> baueTunnel(gruppe, d, themaIdx));
+
+  if(daten.teleporter){
+    const a = baueTeleporter(gruppe, daten.teleporter.a, themaIdx, 0);
+    const b = baueTeleporter(gruppe, daten.teleporter.b, themaIdx, 1);
+    physik.teleporterPaare.push({ a:{x:daten.teleporter.a.x,z:daten.teleporter.a.z, mesh:a.mesh}, b:{x:daten.teleporter.b.x,z:daten.teleporter.b.z, mesh:b.mesh} });
+  }
+
+  const fahne = baueLoch(gruppe, daten.hole, themaIdx);
+  physik.fahne = fahne;
+  physik.holePos = {x:daten.hole.x, z:daten.hole.z};
+
+  scene.add(gruppe);
+  gruppe.updateMatrixWorld(true); // einmalig komplett - pro Frame werden nur die wenigen beweglichen Teile aktualisiert (siehe part5)
+  physik.gruppe = gruppe;
+  return physik;
+}
+
+function entferneLevel(scene, physik){
+  if(!physik || !physik.gruppe) return;
+  scene.remove(physik.gruppe);
+  physik.gruppe.traverse(obj=>{
+    if(obj.geometry) obj.geometry.dispose();
+    if(obj.material){
+      if(Array.isArray(obj.material)) obj.material.forEach(m=>{ if(m.map) m.map.dispose(); m.dispose(); });
+      else { if(obj.material.map) obj.material.map.dispose(); obj.material.dispose(); }
+    }
+  });
+}
+
+
+// ============================================================
+// LEVEL-DATEN — 18 Löcher, 3 Welten (je 6 Löcher)
+// Koordinaten: Ball rollt tendenziell in -Z Richtung, Bahnbreite meist 4.4
+// (Rand-Bodensegmente an Start/Loch wurden verbreitert, damit sie die
+//  Stirnwände lückenlos erreichen - kein "totes" Fallgebiet mehr dazwischen)
+// ============================================================
+const LEVELS = [
+{id:1,welt:0,name:'Erster Abschlag',par:2,start:{x:0,y:0.35,z:8.3},hole:{x:0,z:-8.3},boden:[{x:0,z:0,bx:4.6,bz:20.6,typ:'rasen'}],waende:[{x:-2.45,z:0,bx:0.45,bz:19.3},{x:2.45,z:0,bx:0.45,bz:19.3},{x:0,z:9.65,bx:5.2,bz:0.45},{x:0,z:-9.65,bx:5.2,bz:0.45}],deko:[{typ:'baum',x:-3.4,z:6},{typ:'baum',x:3.4,z:2},{typ:'baum',x:-3.4,z:-2},{typ:'baum',x:3.4,z:-6}]},
+
+{id:2,welt:0,name:'Dogleg nach rechts',par:3,start:{x:0,y:0.35,z:8.5},hole:{x:4.4,z:-8.3},boden:[{x:0,z:4.5,bx:4.6,bz:11.6,typ:'rasen'},{x:2.2,z:-3.4,bx:9,bz:4.6,typ:'rasen'},{x:4.4,z:-6.8,bx:4.6,bz:7,typ:'rasen'}],waende:[{x:-2.45,z:1.8,bx:0.45,bz:15},{x:2.45,z:4.1,bx:0.45,bz:10.4},{x:0,z:-5.8,bx:4.7,bz:0.45},{x:6.85,z:-5.2,bx:0.45,bz:8.6},{x:0,z:9.65,bx:5.2,bz:0.45},{x:4.4,z:-9.65,bx:5.2,bz:0.45}],deko:[{typ:'baum',x:-3.4,z:6},{typ:'baum',x:0,z:-3.3},{typ:'baum',x:6.6,z:-2}]},
+
+{id:3,welt:0,name:'Der kleine Teich',par:3,start:{x:0,y:0.35,z:8.5},hole:{x:0,z:-8.5},boden:[{x:0,z:5.35,bx:4.6,bz:9.9,typ:'rasen'},{x:0,z:0.6,bx:1.3,bz:3.6,typ:'rasen'},{x:0,z:-5.35,bx:4.6,bz:9.9,typ:'rasen'}],wasser:[{x:-1.55,z:0.6,bx:1.5,bz:3.4},{x:1.55,z:0.6,bx:1.5,bz:3.4}],waende:[{x:-2.45,z:0,bx:0.45,bz:19.3},{x:2.45,z:0,bx:0.45,bz:19.3},{x:0,z:9.65,bx:5.2,bz:0.45},{x:0,z:-9.65,bx:5.2,bz:0.45}],deko:[{typ:'baum',x:-3.4,z:7},{typ:'baum',x:3.4,z:-7}]},
+
+{id:4,welt:0,name:'Buckelpiste',par:3,start:{x:0,y:0.35,z:9.3},hole:{x:0,z:-9.3},boden:[{x:0,z:8.2,bx:4.6,bz:6.2,typ:'rasen',y:0},{x:0,z:4.3,bx:4.6,bz:3.6,typ:'rasen',y:0.44,rx:14},{x:0,z:1.6,bx:4.6,bz:2.4,typ:'rasen',y:0.86},{x:0,z:-1.1,bx:4.6,bz:3.6,typ:'rasen',y:0.44,rx:-14},{x:0,z:-6.6,bx:4.6,bz:9.4,typ:'rasen',y:0}],waende:[{x:-2.45,z:0,bx:0.45,bz:20},{x:2.45,z:0,bx:0.45,bz:20},{x:0,z:10.65,bx:5.2,bz:0.45},{x:0,z:-10.65,bx:5.2,bz:0.45}],deko:[{typ:'baum',x:-3.4,z:8},{typ:'baum',x:3.4,z:-8}]},
+
+{id:5,welt:0,name:'Blumenbeet-Slalom',par:3,start:{x:0,y:0.35,z:9.3},hole:{x:0,z:-9.3},boden:[{x:0,z:0,bx:5.4,bz:21,typ:'rasen'}],waende:[{x:-2.85,z:0,bx:0.45,bz:19.7},{x:2.85,z:0,bx:0.45,bz:19.7},{x:0,z:9.85,bx:6,bz:0.45},{x:0,z:-9.85,bx:6,bz:0.45}],bumper:[{x:-1.3,z:5,r:0.42,kraft:8,farbe:12665916},{x:1.3,z:2.4,r:0.42,kraft:8,farbe:14920000},{x:-1.3,z:-0.4,r:0.42,kraft:8,farbe:12665916},{x:1.3,z:-3.2,r:0.42,kraft:8,farbe:14920000},{x:-1.3,z:-6,r:0.42,kraft:8,farbe:12665916}],deko:[{typ:'baum',x:-4,z:6},{typ:'baum',x:4,z:-6}]},
+
+{id:6,welt:0,name:'Gärtners Stolz',par:4,start:{x:0,y:0.35,z:11.3},hole:{x:3.4,z:-11},boden:[{x:0,z:8.95,bx:4.6,bz:6.7,typ:'rasen',y:0},{x:0,z:4.6,bx:4.6,bz:3.4,typ:'rasen',y:0.21,rx:7},{x:0,z:1.4,bx:4.6,bz:3.8,typ:'rasen',y:0.35},{x:1.2,z:-2,bx:7,bz:4,typ:'rasen',y:0},{x:3.4,z:-6,bx:4.6,bz:4.4,typ:'rasen'},{x:3.4,z:-10,bx:4.6,bz:4,typ:'rasen'}],wasser:[{x:-0.6,z:-2,bx:2.2,bz:3.2}],waende:[{x:-2.45,z:5.85,bx:0.45,bz:12.1},{x:2.45,z:5.85,bx:0.45,bz:12.1},{x:-2.45,z:-2,bx:0.45,bz:4,ry:0},{x:0,z:-4.15,bx:2.6,bz:0.45},{x:1.35,z:-6,bx:0.45,bz:4.5},{x:5.65,z:-7.8,bx:0.45,bz:8.2},{x:3.4,z:-11.35,bx:5.2,bz:0.45},{x:0,z:11.65,bx:5.2,bz:0.45}],deko:[{typ:'baum',x:-3.4,z:9},{typ:'baum',x:5.8,z:-4}]},
+
+{id:7,welt:1,name:'Kaktus-Slalom',par:3,start:{x:0,y:0.35,z:9.3},hole:{x:0,z:-9.3},boden:[{x:0,z:0,bx:5,bz:21,typ:'sand'}],waende:[{x:-2.65,z:0,bx:0.45,bz:19.7},{x:2.65,z:0,bx:0.45,bz:19.7},{x:0,z:9.85,bx:5.6,bz:0.45},{x:0,z:-9.85,bx:5.6,bz:0.45}],deko:[{typ:'kaktus',x:-1.3,z:5.6},{typ:'kaktus',x:1.3,z:3},{typ:'kaktus',x:-1.3,z:0.2},{typ:'kaktus',x:1.3,z:-2.6},{typ:'kaktus',x:-1.3,z:-5.4},{typ:'fels',x:2,z:7,groesse:0.4},{typ:'fels',x:-2,z:-7,groesse:0.45}],bumper:[{x:-1.3,z:5.6,r:0.38,kraft:7,farbe:5012029},{x:1.3,z:3,r:0.38,kraft:7,farbe:5012029},{x:-1.3,z:0.2,r:0.38,kraft:7,farbe:5012029},{x:1.3,z:-2.6,r:0.38,kraft:7,farbe:5012029},{x:-1.3,z:-5.4,r:0.38,kraft:7,farbe:5012029}]},
+
+{id:8,welt:1,name:'Alte Mühle',par:3,start:{x:0,y:0.35,z:9.3},hole:{x:0,z:-9.3},boden:[{x:0,z:0,bx:4.6,bz:21,typ:'sand'}],waende:[{x:-2.45,z:0,bx:0.45,bz:19.7},{x:2.45,z:0,bx:0.45,bz:19.7},{x:0,z:9.85,bx:5.2,bz:0.45},{x:0,z:-9.85,bx:5.2,bz:0.45}],windmuehlen:[{x:0,z:-0.5,laenge:2.9,geschw:1.4}],deko:[{typ:'fels',x:-3.2,z:5,groesse:0.4},{typ:'fels',x:3.2,z:-5,groesse:0.4}]},
+
+{id:9,welt:1,name:'Sandfalle',par:3,start:{x:0,y:0.35,z:9.3},hole:{x:0,z:-9.3},boden:[{x:0,z:6.8,bx:4.6,bz:7.4,typ:'rasen'},{x:0,z:0,bx:4.6,bz:7,typ:'sand'},{x:0,z:-6.8,bx:4.6,bz:7.4,typ:'rasen'}],waende:[{x:-2.45,z:0,bx:0.45,bz:19.7},{x:2.45,z:0,bx:0.45,bz:19.7},{x:0,z:9.85,bx:5.2,bz:0.45},{x:0,z:-9.85,bx:5.2,bz:0.45}],deko:[{typ:'fels',x:-1.6,z:1.5,groesse:0.35},{typ:'fels',x:1.7,z:-1.8,groesse:0.4},{typ:'fels',x:-1.4,z:-3.5,groesse:0.3}]},
+
+{id:10,welt:1,name:'Wackelbrücke',par:3,start:{x:0,y:0.35,z:9.3},hole:{x:0,z:-9.3},boden:[{x:0,z:7,bx:4.6,bz:7,typ:'stein'},{x:0,z:-6.7,bx:4.6,bz:7.6,typ:'stein'}],wippen:[{x:0,y:0.15,z:0.5,bx:2.6,bz:6.6,achse:'z',maxGrad:9,periode:3.6}],waende:[{x:-2.45,z:6.6,bx:0.45,bz:6.5},{x:2.45,z:6.6,bx:0.45,bz:6.5},{x:-2.45,z:-6.6,bx:0.45,bz:6.5},{x:2.45,z:-6.6,bx:0.45,bz:6.5},{x:0,z:9.85,bx:5.2,bz:0.45},{x:0,z:-9.85,bx:5.2,bz:0.45}],deko:[{typ:'fels',x:-3.4,z:0,groesse:0.5},{typ:'fels',x:3.4,z:0.6,groesse:0.4}]},
+
+{id:11,welt:1,name:'Doppelmühle',par:4,start:{x:0,y:0.35,z:11.3},hole:{x:0,z:-11.3},boden:[{x:0,z:0,bx:4.8,bz:25,typ:'sand'}],waende:[{x:-2.55,z:0,bx:0.45,bz:23.7},{x:2.55,z:0,bx:0.45,bz:23.7},{x:0,z:11.85,bx:5.4,bz:0.45},{x:0,z:-11.85,bx:5.4,bz:0.45}],windmuehlen:[{x:0,z:3.4,laenge:3,geschw:1.1},{x:0,z:-3.6,laenge:3,geschw:-1.5}],deko:[{typ:'fels',x:-3.4,z:8,groesse:0.4},{typ:'fels',x:3.4,z:-8,groesse:0.4}]},
+
+{id:12,welt:1,name:'Canyon-Sprung',par:5,start:{x:0,y:0.35,z:12.3},hole:{x:3.2,z:-12.4},boden:[{x:0,z:10.1,bx:4.8,bz:6.8,typ:'sand',y:0},{x:0,z:5.6,bx:4.8,bz:3.6,typ:'stein',y:0.38,rx:12},{x:0.6,z:2.2,bx:6,bz:4,typ:'stein',y:0.75},{x:3.2,z:-1.6,bx:4.8,bz:4.4,typ:'sand',y:0.75},{x:3.2,z:-6,bx:4.8,bz:5,typ:'sand',y:0.38,rx:-9},{x:3.2,z:-10.8,bx:4.8,bz:5.2,typ:'sand',y:0}],waende:[{x:-2.55,z:7.5,bx:0.45,bz:10},{x:2.55,z:5,bx:0.45,bz:5},{x:3.15,z:0.4,bx:0.45,bz:3.8},{x:0.75,z:-1.6,bx:0.45,bz:4},{x:5.65,z:-6,bx:0.45,bz:9.6},{x:0.85,z:-6.6,bx:0.45,bz:8.4},{x:3.2,z:-12.75,bx:5.4,bz:0.45},{x:0,z:12.85,bx:5.4,bz:0.45}],windmuehlen:[{x:3.2,z:-3.8,laenge:2.8,geschw:1.3}],deko:[{typ:'fels',x:-3.4,z:10,groesse:0.45},{typ:'fels',x:5.4,z:-9,groesse:0.4}]},
+
+{id:13,welt:2,name:'Schwerelos',par:3,start:{x:0,y:0.35,z:9.3},hole:{x:0,z:-9.3},boden:[{x:0,z:0,bx:4.6,bz:21,typ:'eis'}],waende:[{x:-2.45,z:0,bx:0.45,bz:19.7},{x:2.45,z:0,bx:0.45,bz:19.7},{x:0,z:9.85,bx:5.2,bz:0.45},{x:0,z:-9.85,bx:5.2,bz:0.45}],deko:[{typ:'stern',x:-3.2,z:4},{typ:'stern',x:3.2,z:-2},{typ:'stern',x:-3,z:-6},{typ:'stern',x:3,z:6}]},
+
+{id:14,welt:2,name:'Erster Loop',par:3,start:{x:0,y:0.35,z:10.3},hole:{x:0,z:-10.3},boden:[{x:0,z:5.6,bx:4.6,bz:11.8,typ:'kosmo'},{x:0,z:-5.6,bx:4.6,bz:11.8,typ:'kosmo'}],loops:[{x:0,z:0,r:1.7,richtung:'z'}],waende:[{x:-2.45,z:6.8,bx:0.45,bz:7.3},{x:2.45,z:6.8,bx:0.45,bz:7.3},{x:-2.45,z:-6.8,bx:0.45,bz:7.3},{x:2.45,z:-6.8,bx:0.45,bz:7.3},{x:0,z:10.85,bx:5.2,bz:0.45},{x:0,z:-10.85,bx:5.2,bz:0.45}],deko:[{typ:'stern',x:-3.2,z:8},{typ:'stern',x:3.2,z:-8}]},
+
+{id:15,welt:2,name:'Portal-Sprung',par:3,start:{x:0,y:0.35,z:9.3},hole:{x:-3.4,z:-9.3},boden:[{x:0,z:6.05,bx:4.6,bz:8.9,typ:'kosmo'},{x:-3.4,z:-6.05,bx:4.6,bz:8.9,typ:'kosmo'}],teleporter:{a:{x:0,z:2},b:{x:-3.4,z:-2}},waende:[{x:-2.45,z:5.6,bx:0.45,bz:8.3},{x:2.45,z:5.6,bx:0.45,bz:8.3},{x:-5.75,z:-5.6,bx:0.45,bz:8.3},{x:-1.05,z:-5.6,bx:0.45,bz:8.3},{x:0,z:9.85,bx:5.2,bz:0.45},{x:-3.4,z:-9.85,bx:5.2,bz:0.45}],deko:[{typ:'stern',x:2.2,z:8},{typ:'stern',x:-5,z:-8}]},
+
+{id:16,welt:2,name:'Schwebeplattform',par:4,start:{x:0,y:0.35,z:10.3},hole:{x:0,z:-10.3},boden:[{x:0,z:6.4,bx:4.6,bz:10.2,typ:'kosmo'},{x:0,z:-6.4,bx:4.6,bz:10.2,typ:'kosmo'}],plattformen:[{x:0,y:0,z:0,bx:2.6,bz:2.6,achse:'x',amplitude:1.7,periode:2.6}],waende:[{x:-2.45,z:7.4,bx:0.45,bz:6.1},{x:2.45,z:7.4,bx:0.45,bz:6.1},{x:-2.45,z:-7.4,bx:0.45,bz:6.1},{x:2.45,z:-7.4,bx:0.45,bz:6.1},{x:0,z:10.85,bx:5.2,bz:0.45},{x:0,z:-10.85,bx:5.2,bz:0.45}],deko:[{typ:'stern',x:-3.2,z:9},{typ:'stern',x:3.2,z:-9}]},
+
+{id:17,welt:2,name:'Doppel-Loop-Portal',par:4,start:{x:0,y:0.35,z:13.3},hole:{x:2.4,z:-13.3},boden:[{x:0,z:10.4,bx:4.6,bz:8.2,typ:'kosmo'},{x:0,z:4.05,bx:4.6,bz:5.7,typ:'kosmo'},{x:0,z:-2,bx:4.9,bz:7,typ:'kosmo'},{x:2.4,z:-9.4,bx:4.6,bz:8,typ:'kosmo'},{x:2.4,z:-13.25,bx:4.6,bz:1.5,typ:'kosmo'}],loops:[{x:0,z:6.6,r:1.6,richtung:'z'}],teleporter:{a:{x:0,z:1.4},b:{x:2.4,z:-6}},waende:[{x:-2.45,z:9.6,bx:0.45,bz:7.6},{x:2.45,z:9.6,bx:0.45,bz:7.6},{x:-2.45,z:2,bx:0.45,bz:2},{x:2.45,z:2,bx:0.45,bz:2},{x:0.15,z:-9.4,bx:0.45,bz:8},{x:4.75,z:-9.4,bx:0.45,bz:8},{x:2.4,z:-13.7,bx:5.2,bz:0.45},{x:0,z:13.85,bx:5.2,bz:0.45}],deko:[{typ:'stern',x:-3.2,z:12},{typ:'stern',x:4.4,z:-12}]},
+
+{id:18,welt:2,name:'Finale',par:5,start:{x:0,y:0.35,z:15.3},hole:{x:0,z:-15.3},boden:[{x:0,z:12.7,bx:4.6,bz:7.6,typ:'kosmo'},{x:0,z:7.25,bx:4.6,bz:5.3,typ:'kosmo'},{x:0,z:-3.4,bx:4.6,bz:7.4,typ:'kosmo'},{x:0,z:-9,bx:4.6,bz:5,typ:'kosmo'},{x:0,z:-13.55,bx:4.6,bz:5.9,typ:'kosmo'}],loops:[{x:0,z:9.4,r:1.7,richtung:'z'}],teleporter:{a:{x:0,z:4.4},b:{x:0,z:-1}},plattformen:[{x:0,y:0,z:-9,bx:2.4,bz:2.4,achse:'x',amplitude:1.6,periode:2.2}],waende:[{x:-2.45,z:12,bx:0.45,bz:7},{x:2.45,z:12,bx:0.45,bz:7},{x:-2.45,z:5.2,bx:0.45,bz:1.6},{x:2.45,z:5.2,bx:0.45,bz:1.6},{x:-2.45,z:-3.2,bx:0.45,bz:6},{x:2.45,z:-3.2,bx:0.45,bz:6},{x:-2.45,z:-13,bx:0.45,bz:4.9},{x:2.45,z:-13,bx:0.45,bz:4.9},{x:0,z:15.85,bx:5.2,bz:0.45},{x:0,z:-15.85,bx:5.2,bz:0.45}],deko:[{typ:'stern',x:-3.2,z:14},{typ:'stern',x:3.2,z:14},{typ:'stern',x:-3.2,z:-14},{typ:'stern',x:3.2,z:-14}]}
+];
+
+// Bonus-Loch, erst nach Abschluss aller 18 Löcher zugänglich (siehe SAVE.geheimlochFrei)
+const GEHEIMLOCH = {id:'geheim',welt:3,name:'Mitternachtsputt',par:3,start:{x:0,y:0.35,z:9.5},hole:{x:0,z:-9.3},boden:[{x:0,z:5.5,bx:4.4,bz:9.0,typ:'kosmo'},{x:0,z:-3.0,bx:4.4,bz:8.2,typ:'kosmo'},{x:0,z:-8.0,bx:4.4,bz:4.5,typ:'kosmo'}],loops:[{x:0,z:0.5,r:1.3,richtung:'z'}],teleporter:{a:{x:0,z:-2.0},b:{x:0,z:-5.0}},windmuehlen:[{x:0,z:-6.3,laenge:2.6,geschw:1.7}],waende:[{x:-2.45,z:0.5,bx:0.45,bz:20.0},{x:2.45,z:0.5,bx:0.45,bz:20.0},{x:0,z:10.15,bx:5.0,bz:0.45},{x:0,z:-9.7,bx:5.0,bz:0.45}],deko:[{typ:'stern',x:-3.0,z:6},{typ:'stern',x:3.0,z:6},{typ:'stern',x:-3.0,z:-7},{typ:'stern',x:3.0,z:-7}]};
+
+const WELT_NAMEN = ['Grüner Garten','Wüsten-Canyon','Kosmo-Arena'];
+function holeWeltIndexFuerLoch(lochId){ return LEVELS[lochId-1].welt; }
+
+
+// ============================================================
+// PHYSIK-ENGINE
+// ============================================================
+const BALL_RADIUS = 0.24;
+const SCHWERKRAFT_HANG = 9.6;      // Beschleunigung auf Gefälle (Einheiten/s^2 pro Steigung)
+const REIBUNG_BASIS = 0.52;        // Grundreibung (rasen) - spürbar direkteres Rollgefühl
+const STOPP_SCHWELLE = 0.11;       // Geschwindigkeit unter der der Ball als "ruhend" gilt - entschlosseneres Stoppen statt langem Auslaufen
+const LOCH_EINFANG_RADIUS = 0.40;
+const LOCH_MAX_SPEED_FANG = 5.4;   // über dieser Geschwindigkeit rollt der Ball übers Loch hinweg
+const WAND_DAEMPFUNG = 0.72;       // Energieerhalt beim Wand-Bounce
+const MIN_LOOP_SPEED = 4.6;
+
+const raycaster = new THREE.Raycaster();
+const _abwaerts = new THREE.Vector3(0,-1,0);
+const _raycastUrsprung = new THREE.Vector3();
+
+function erzeugePhysikZustand(){
+  return {
+    pos: new THREE.Vector3(0,0.3,0),
+    vel: new THREE.Vector3(0,0,0),
+    radius: BALL_RADIUS,
+    ruht: true,
+    imLoch: false,
+    modus: 'rollen', // 'rollen' | 'loop' | 'fallend'
+    loopAktiv: null, loopT:0, loopVorzeichen:1,
+    letzteSicherePos: new THREE.Vector3(0,0.3,0),
+    schlagVorPos: new THREE.Vector3(0,0.3,0),
+    teleportSperre: 0,
+    fallendTimer: 0,
+    zeit: 0,
+    bandenZaehler: 0,
+    loopSperre: 0
+  };
+}
+
+// ---------- Boden-Höhe per Raycast ermitteln ----------
+function bodenHoeheAn(x, z, physik, zeit){
+  let besteY = null;
+  // Statische Boden-Meshes
+  raycaster.set(_raycastUrsprung.set(x, 30, z), _abwaerts);
+  raycaster.far = 60;
+  const treffer = raycaster.intersectObjects(physik.bodenMeshes, false);
+  if(treffer.length>0){
+    // höchsten Treffer nehmen (nächster zur Ursprungsposition von oben = erster Treffer)
+    besteY = treffer[0].point.y;
+  }
+  // Bewegliche Plattformen
+  for(const p of physik.plattformen){
+    const dx = Math.abs(x-p.aktX), dz = Math.abs(z-p.aktZ);
+    if(dx < p.bx/2+0.02 && dz < p.bz/2+0.02){
+      const topY = p.aktY + 0.175;
+      if(besteY===null || topY>besteY-0.35) besteY = topY;
+    }
+  }
+  // Wippen
+  for(const w of physik.wippen){
+    const dx = Math.abs(x-w.x), dz = Math.abs(z-w.z);
+    if(dx < w.bx/2 && dz < w.bz/2){
+      const rel = w.achse==='z' ? (z-w.z) : (x-w.x);
+      const topY = w.y + 0.125 + Math.tan(w.aktWinkel||0) * rel;
+      if(besteY===null || topY>besteY-0.35) besteY = topY;
+    }
+  }
+  return besteY;
+}
+
+function gefaelleAn(x,z,physik,zeit){
+  const d = 0.12;
+  const y0 = bodenHoeheAn(x-d,z,physik,zeit);
+  const y1 = bodenHoeheAn(x+d,z,physik,zeit);
+  const y2 = bodenHoeheAn(x,z-d,physik,zeit);
+  const y3 = bodenHoeheAn(x,z+d,physik,zeit);
+  const gx = (y0!==null && y1!==null) ? (y0-y1)/(2*d) : 0;
+  const gz = (y2!==null && y3!==null) ? (y2-y3)/(2*d) : 0;
+  return {gx,gz};
+}
+
+function reibungAn(x,z,physik){
+  raycaster.set(_raycastUrsprung.set(x,30,z), _abwaerts);
+  raycaster.far = 60;
+  const treffer = raycaster.intersectObjects(physik.bodenMeshes,false);
+  if(treffer.length>0 && treffer[0].object.userData && treffer[0].object.userData.reibung){
+    return treffer[0].object.userData.reibung;
+  }
+  return 1.0;
+}
+
+// ---------- Kreis (Ball) gegen orientierte Box ----------
+function kollisionKreisBox(px,pz, boxX,boxZ,bx,bz,ry, radius){
+  const cos=Math.cos(-ry), sin=Math.sin(-ry);
+  const relX = px-boxX, relZ = pz-boxZ;
+  const lx = relX*cos - relZ*sin;
+  const lz = relX*sin + relZ*cos;
+  const hx = bx/2, hz = bz/2;
+  const cx = Math.max(-hx, Math.min(hx, lx));
+  const cz = Math.max(-hz, Math.min(hz, lz));
+  const dx = lx-cx, dz = lz-cz;
+  const distSq = dx*dx+dz*dz;
+  if(distSq < radius*radius){
+    const dist = Math.sqrt(distSq)||0.0001;
+    let nx = dx/dist, nz = dz/dist;
+    if(distSq < 0.000001){
+      // Mittelpunkt liegt exakt auf Boxrand -> nutze größere Auslenkung
+      nx = lx>=0?1:-1; nz=0;
+    }
+    // zurückrotieren
+    const cosB=Math.cos(ry), sinB=Math.sin(ry);
+    const wnx = nx*cosB - nz*sinB;
+    const wnz = nx*sinB + nz*cosB;
+    return { normalX:wnx, normalZ:wnz, tiefe: radius-dist };
+  }
+  return null;
+}
+
+function loeseWandKollisionen(state, physik){
+  for(const w of physik.waende){
+    const c = kollisionKreisBox(state.pos.x, state.pos.z, w.x, w.z, w.bx, w.bz, w.ry, state.radius);
+    if(c){
+      state.pos.x += c.normalX * c.tiefe;
+      state.pos.z += c.normalZ * c.tiefe;
+      const vDotN = state.vel.x*c.normalX + state.vel.z*c.normalZ;
+      if(vDotN < 0){
+        state.vel.x -= (1+WAND_DAEMPFUNG) * vDotN * c.normalX;
+        state.vel.z -= (1+WAND_DAEMPFUNG) * vDotN * c.normalZ;
+        const speed = Math.hypot(state.vel.x, state.vel.z);
+        if(speed>0.4){ Audio_.wandBounce(Math.min(1,speed/9)); state.bandenZaehler = (state.bandenZaehler||0)+1; }
+      }
+    }
+  }
+}
+
+function loeseBumperKollisionen(state, physik){
+  for(const b of physik.bumper){
+    const dx = state.pos.x-b.x, dz = state.pos.z-b.z;
+    const dist = Math.hypot(dx,dz);
+    const minDist = b.r+state.radius;
+    if(dist < minDist && dist>0.0001){
+      const nx=dx/dist, nz=dz/dist;
+      state.pos.x = b.x + nx*minDist;
+      state.pos.z = b.z + nz*minDist;
+      state.vel.x = nx*b.kraft;
+      state.vel.z = nz*b.kraft;
+      state.bandenZaehler = (state.bandenZaehler||0)+1;
+      Audio_.wandBounce(1);
+    }
+  }
+}
+
+function aktualisiereWindmuehlenWinkel(physik, dt){
+  for(const m of physik.hindernisse){
+    if(m.typ!=='windmuehle') continue;
+    m.winkel += m.geschw*dt;
+    m.mesh.rotation.y = m.winkel;
+  }
+}
+
+function loeseWindmuehlenKollisionen(state, physik, dt){
+  for(const m of physik.hindernisse){
+    if(m.typ!=='windmuehle') continue;
+    const halbeLaenge = m.laenge/2;
+    // zwei Balken im Kreuz: Rotation ry = winkel und winkel+90°
+    for(const zusatz of [0, Math.PI/2]){
+      const c = kollisionKreisBox(state.pos.x, state.pos.z, m.x, m.z, m.laenge, m.dicke, m.winkel+zusatz, state.radius);
+      if(c){
+        state.pos.x += c.normalX*c.tiefe;
+        state.pos.z += c.normalZ*c.tiefe;
+        const flair = 3.0;
+        state.vel.x += c.normalX*flair;
+        state.vel.z += c.normalZ*flair;
+        Audio_.windmuehleTick();
+      }
+    }
+  }
+}
+
+function aktualisierePlattformen(physik, zeit){
+  for(const p of physik.plattformen){
+    const phase = zeit*(2*Math.PI/p.periode) + (p.phase||0);
+    const off = Math.sin(phase)*p.amplitude;
+    const neuX = p.achse==='x'? p.x0+off : p.x0;
+    const neuZ = p.achse==='z'? p.z0+off : p.z0;
+    p.deltaX = neuX-(p.aktX!==undefined?p.aktX:neuX);
+    p.deltaZ = neuZ-(p.aktZ!==undefined?p.aktZ:neuZ);
+    p.aktX = neuX; p.aktZ = neuZ; p.aktY = p.y0;
+    p.mesh.position.set(neuX, p.y0, neuZ);
+  }
+}
+
+function aktualisiereWippen(physik, zeit){
+  for(const w of physik.wippen){
+    const phase = zeit*(2*Math.PI/w.periode);
+    w.aktWinkel = Math.sin(phase)*w.maxWinkel;
+    if(w.achse==='z') w.pivot.rotation.x = w.aktWinkel;
+    else w.pivot.rotation.z = w.aktWinkel;
+  }
+}
+
+function pruefeWasser(state, physik){
+  for(const wa of physik.wasser){
+    if(Math.abs(state.pos.x-wa.x)<wa.bx/2 && Math.abs(state.pos.z-wa.z)<wa.bz/2){
+      return true;
+    }
+  }
+  return false;
+}
+
+function pruefeTeleporter(state, physik, zeit){
+  if(state.teleportSperre>zeit) return;
+  for(const tp of physik.teleporterPaare){
+    const dA = Math.hypot(state.pos.x-tp.a.x, state.pos.z-tp.a.z);
+    const dB = Math.hypot(state.pos.x-tp.b.x, state.pos.z-tp.b.z);
+    if(dA < 0.42){
+      state.pos.x = tp.b.x; state.pos.z = tp.b.z;
+      state.teleportSperre = zeit+0.5;
+      Audio_.teleport();
+      return;
+    }
+    if(dB < 0.42){
+      state.pos.x = tp.a.x; state.pos.z = tp.a.z;
+      state.teleportSperre = zeit+0.5;
+      Audio_.teleport();
+      return;
+    }
+  }
+}
+
+function pruefeLoopEingang(state, physik, zeit){
+  if(state.modus!=='rollen') return false;
+  if(state.loopSperre>zeit) return false;
+  for(const lp of physik.loops){
+    const speed = Math.hypot(state.vel.x, state.vel.z);
+    if(speed < MIN_LOOP_SPEED) continue;
+    if(lp.richtung==='z'){
+      if(Math.abs(state.pos.x-lp.x)<0.5 && Math.abs(state.pos.z-lp.z)<0.25 && state.vel.z<0){
+        state.modus='loop'; state.loopAktiv=lp; state.loopT=0; state.loopBaseX=lp.x;
+        state.loopSpeed = speed;
+        return true;
+      }
+    } else {
+      if(Math.abs(state.pos.z-lp.z)<0.5 && Math.abs(state.pos.x-lp.x)<0.25 && state.vel.x<0){
+        state.modus='loop'; state.loopAktiv=lp; state.loopT=0; state.loopBaseZ=lp.z;
+        state.loopSpeed = speed;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function updateLoop(state, physik, dt, zeit){
+  const lp = state.loopAktiv;
+  const omega = state.loopSpeed/lp.r;
+  state.loopT += omega*dt;
+  const r = lp.r;
+  const y = r - r*Math.cos(state.loopT);
+  if(lp.richtung==='z'){
+    const z = lp.z - r*Math.sin(state.loopT);
+    state.pos.set(state.loopBaseX, y+state.radius, z);
+  } else {
+    const x = lp.x - r*Math.sin(state.loopT);
+    state.pos.set(x, y+state.radius, state.loopBaseZ);
+  }
+  if(state.loopT >= Math.PI*2){
+    state.modus='rollen';
+    state.loopSperre = zeit + 0.6;
+    if(lp.richtung==='z') state.vel.set(0,0,-state.loopSpeed*0.92);
+    else state.vel.set(-state.loopSpeed*0.92,0,0);
+    state.loopAktiv=null;
+  }
+}
+
+// ============================================================
+// Haupt-Update pro Frame
+// ============================================================
+// Rückgabe: {ereignis: null|'wasser'|'loch'|'fallen', staerke, ...}
+function updateBallPhysik(state, physik, dt, zeit){
+  state.zeit = zeit;
+  aktualisierePlattformen(physik, zeit);
+  aktualisiereWippen(physik, zeit);
+  aktualisiereWindmuehlenWinkel(physik, dt);
+  // Nur die wenigen beweglichen Objekte müssen ihre Weltmatrix aktualisieren (billig),
+  // nicht die komplette Levelgruppe mit allen statischen Böden/Wänden/Deko (das war teuer & unnötig).
+  for(const p of physik.plattformen) p.mesh.updateMatrixWorld(true);
+  for(const w of physik.wippen) w.pivot.updateMatrixWorld(true);
+  for(const m of physik.hindernisse) if(m.typ==='windmuehle') m.mesh.updateMatrixWorld(true);
+
+  if(state.imLoch){ state.imLochAnimStart = state.imLochAnimStart!==undefined?state.imLochAnimStart:zeit; return {ereignis:null}; }
+
+  if(state.modus==='loop'){
+    updateLoop(state, physik, dt, zeit);
+    return {ereignis:null};
+  }
+
+  const speed = Math.hypot(state.vel.x, state.vel.z);
+  if(state.ruht){
+    // im Ruhezustand trotzdem auf ggf. beweglichem Untergrund mitfahren
+    for(const p of physik.plattformen){
+      const dx = Math.abs(state.pos.x-p.aktX), dz=Math.abs(state.pos.z-p.aktZ);
+      if(dx<p.bx/2 && dz<p.bz/2){ state.pos.x += (p.deltaX||0); state.pos.z += (p.deltaZ||0); }
+    }
+    return {ereignis:null};
+  }
+
+  // Loop-Eingang prüfen bevor normale Bewegung
+  if(pruefeLoopEingang(state, physik, zeit)) return {ereignis:null};
+
+  const vorherY = state.pos.y;
+  const bodenVorher = bodenHoeheAn(state.pos.x, state.pos.z, physik, zeit);
+
+  const {gx,gz} = gefaelleAn(state.pos.x, state.pos.z, physik, zeit);
+  state.vel.x += gx*SCHWERKRAFT_HANG*dt;
+  state.vel.z += gz*SCHWERKRAFT_HANG*dt;
+
+  const reibung = reibungAn(state.pos.x, state.pos.z, physik) * REIBUNG_BASIS;
+  const reibFaktor = Math.max(0, 1 - reibung*dt);
+  state.vel.x *= reibFaktor;
+  state.vel.z *= reibFaktor;
+
+  // Plattform-Mitnahme (bevor eigene Bewegung)
+  for(const p of physik.plattformen){
+    const dx = Math.abs(state.pos.x-p.aktX), dz=Math.abs(state.pos.z-p.aktZ);
+    if(dx<p.bx/2 && dz<p.bz/2 && Math.abs((bodenVorher||0)-(p.aktY+0.175))<0.3){
+      state.pos.x += (p.deltaX||0); state.pos.z += (p.deltaZ||0);
+    }
+  }
+
+  state.pos.x += state.vel.x*dt;
+  state.pos.z += state.vel.z*dt;
+
+  loeseWandKollisionen(state, physik);
+  loeseBumperKollisionen(state, physik);
+  loeseWindmuehlenKollisionen(state, physik, dt);
+
+  if(pruefeWasser(state, physik)){
+    state.fallendTimer = 0;
+    Audio_.wasserPlatsch();
+    state.pos.copy(state.schlagVorPos);
+    state.vel.set(0,0,0);
+    state.ruht = true;
+    return {ereignis:'wasser'};
+  }
+
+  const bodenY = bodenHoeheAn(state.pos.x, state.pos.z, physik, zeit);
+  if(bodenY===null){
+    state.fallendTimer += dt;
+    state.pos.y -= (4+state.fallendTimer*14)*dt; // beschleunigter Fall-Effekt
+    if(state.fallendTimer > 0.65){
+      state.fallendTimer = 0;
+      Audio_.wasserPlatsch();
+      state.pos.copy(state.schlagVorPos);
+      state.vel.set(0,0,0);
+      state.ruht = true;
+      state.modus='rollen';
+      return {ereignis:'fallen'};
+    }
+    return {ereignis:null};
+  } else {
+    state.fallendTimer = 0;
+    const zielY = bodenY+state.radius;
+    state.pos.y += (zielY-state.pos.y)*Math.min(1, dt*18);
+  }
+
+  pruefeTeleporter(state, physik, zeit);
+
+  const distZumLoch = Math.hypot(state.pos.x-physik.holePos.x, state.pos.z-physik.holePos.z);
+  const aktSpeed = Math.hypot(state.vel.x, state.vel.z);
+  if(distZumLoch < LOCH_EINFANG_RADIUS && aktSpeed < LOCH_MAX_SPEED_FANG){
+    state.imLoch = true;
+    state.ruht = true;
+    state.vel.set(0,0,0);
+    state.imLochAnimStart = zeit;
+    return {ereignis:'loch'};
+  }
+
+  const neueSpeed = Math.hypot(state.vel.x, state.vel.z);
+  Audio_.rollUpdate(neueSpeed);
+  if(neueSpeed < STOPP_SCHWELLE){
+    state.vel.set(0,0,0);
+    state.ruht = true;
+    Audio_.rollStop();
+  }
+
+  return {ereignis:null};
+}
+
+function ballAnstossen(state, richtungX, richtungZ, staerke){
+  state.vel.x = richtungX*staerke;
+  state.vel.z = richtungZ*staerke;
+  state.ruht = false;
+  state.bandenZaehler = 0;
+  state.schlagVorPos.copy(state.pos);
+  Audio_.rollStart();
+  Audio_.putt(Math.min(1,staerke/13));
+}
+
+
+// ============================================================
+// SPIEL-KERN — Szene, Kamera, Input, State-Machine, Speicherstand
+// ============================================================
+let scene, camera, renderer, ballMesh, sunLight, ambientLight, sternfeld;
+let aimLine, aimSpitze;
+let physikAktuell = null;
+let ballState = null;
+let letzterRuhtStatus = true;
+let aktivePartikel = [];
+let aktiverWeltTab = 0;
+let schlaegerGruppe=null, schlaegerPivot=null, schlaegerSchwungAktiv=false, schlaegerSchwungStart=0, schlaegerSchwungVon=0;
+let trailPunkte = [], trailLine = null;
+let ambientPartikelSystem = null, ambientPartikelWelt = -1;
+let ghostAufnahme = [], ghostWiedergabe = null, ghostBallMesh = null, letzteGhostAufnahmeZeit = -999;
+
+const SCHLAEGER_RUHEWINKEL = 0.22;
+const SCHLAEGER_MAX_BACKSWING = 1.05;
+const SCHLAEGER_SCHWUNG_DAUER = 0.2;
+const GHOST_ABTASTRATE = 0.08;
+const GHOST_MAX_PUNKTE = 480;
+
+const ERFOLGE_DEFINITIONEN = [
+  {id:'erster_schlag', icon:'⛳', titel:'Erster Schlag', beschreibung:'Deinen ersten Putt gespielt'},
+  {id:'erstes_loch', icon:'🕳️', titel:'Lochkind', beschreibung:'Dein erstes Loch versenkt'},
+  {id:'hole_in_one', icon:'🎯', titel:'Loch-in-Eins!', beschreibung:'Ein Loch mit nur einem Schlag versenkt'},
+  {id:'erster_adler', icon:'🦅', titel:'Adlerauge', beschreibung:'Einen Adler oder besser erzielt'},
+  {id:'bandenschuss_profi', icon:'📐', titel:'Bandenschuss-Profi', beschreibung:'10 Bandenschüsse insgesamt versenkt'},
+  {id:'kurs_kenner', icon:'🗺️', titel:'Kurs-Kenner', beschreibung:'Alle 18 Löcher mindestens einmal gespielt'},
+  {id:'volle_runde', icon:'🏁', titel:'Volle Runde', beschreibung:'Eine komplette 18-Loch-Runde abgeschlossen'},
+  {id:'unter_par', icon:'⭐', titel:'Unter Par', beschreibung:'Eine komplette Runde unter Gesamt-Par gespielt'},
+  {id:'trockene_runde', icon:'🏜️', titel:'Trockene Runde', beschreibung:'Runde ohne Wasser- oder Fallschaden gespielt'},
+  {id:'meisterputt', icon:'👑', titel:'Meisterputt', beschreibung:'Jedes Loch mit persönlicher Bestleistung von Par oder besser'}
+];
+
+const Spiel = {
+  zustand: 'laden',
+  modus: 'runde',
+  aktuellesLoch: 1,
+  schlaege: 0,
+  gesamtSchlaege: 0,
+  rundenSchlaege: [],
+  aimAngle: 0,
+  kameraModus: 'verfolger',
+  letzterWeltIdx: -1,
+  rundeOhneSchaden: true,
+  holeLoadZeit: 0,
+  istGeheimloch: false,
+  serie: 0
+};
+
+const KAMERA_ABSTAND = 4.6;
+const KAMERA_HOEHE = 2.3;
+const KAMERA_VORAUS = 2.0;
+const MAX_ZUG_ANTEIL = 0.34;
+const AIM_SENSITIVITY = 0.0052;
+const MIN_POWER = 0.045;
+const MAX_SCHLAGKRAFT = 14.5;
+
+// ------------------------------------------------------------
+// SPEICHERSTAND
+// ------------------------------------------------------------
+const SPEICHER_KEY = 'lochfieber_speicherstand_v1';
+function ladeSpeicherstand(){
+  let daten = { bestPerHole:{}, maxFreigeschaltet:1, bestenliste:[], stumm:false, erfolge:{}, ghosts:{}, bandenschuesseGesamt:0, schuesseGesamt:0, geheimlochFrei:false };
+  try{
+    const raw = localStorage.getItem(SPEICHER_KEY);
+    if(raw){
+      const geladen = JSON.parse(raw);
+      daten = Object.assign(daten, geladen);
+      if(!daten.bestPerHole) daten.bestPerHole={};
+      if(!daten.bestenliste) daten.bestenliste=[];
+      if(!daten.erfolge) daten.erfolge={};
+      if(!daten.ghosts) daten.ghosts={};
+    }
+  }catch(e){ /* localStorage evtl. nicht verfügbar (z.B. Datei lokal ohne Speicherzugriff) */ }
+  return daten;
+}
+function speichereSpeicherstand(){
+  try{ localStorage.setItem(SPEICHER_KEY, JSON.stringify(SAVE)); }catch(e){}
+}
+let SAVE = ladeSpeicherstand();
+
+// ------------------------------------------------------------
+// ERFOLGE
+// ------------------------------------------------------------
+function schalteErfolgFrei(id){
+  if(SAVE.erfolge[id]) return false;
+  SAVE.erfolge[id] = true;
+  speichereSpeicherstand();
+  const def = ERFOLGE_DEFINITIONEN.find(e=>e.id===id);
+  if(def){
+    Audio_.erfolgFreigeschaltet();
+    zeigeToast('🏆 Erfolg: '+def.titel);
+  }
+  return true;
+}
+
+function pruefeErfolge(){
+  const anzahlGespielt = Object.keys(SAVE.bestPerHole).length;
+  if((SAVE.schuesseGesamt||0)>0) schalteErfolgFrei('erster_schlag');
+  if(anzahlGespielt>=1) schalteErfolgFrei('erstes_loch');
+  if(anzahlGespielt>=18) schalteErfolgFrei('kurs_kenner');
+  if((SAVE.bandenschuesseGesamt||0)>=10) schalteErfolgFrei('bandenschuss_profi');
+  if(anzahlGespielt>=18 && LEVELS.every(l=> SAVE.bestPerHole[l.id]!==undefined && SAVE.bestPerHole[l.id]<=l.par)){
+    schalteErfolgFrei('meisterputt');
+  }
+}
+
+function pruefeGeheimlochFreischaltung(){
+  if(SAVE.geheimlochFrei) return;
+  if(Object.keys(SAVE.bestPerHole).length>=18){
+    SAVE.geheimlochFrei = true;
+    speichereSpeicherstand();
+    Audio_.erfolgFreigeschaltet();
+    zeigeToast('🌙 Geheimloch freigeschaltet!');
+  }
+}
+
+// ------------------------------------------------------------
+// SZENE / KAMERA / LICHT
+// ------------------------------------------------------------
+function initSzene(){
+  const canvas = document.getElementById('gl');
+  renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  resizeRenderer();
+
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(58, window.innerWidth/Math.max(1,window.innerHeight), 0.1, 100);
+  camera.position.set(0,5,10);
+
+  ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+  scene.add(ambientLight);
+  sunLight = new THREE.DirectionalLight(0xffffff, 1.1);
+  sunLight.position.set(9,15,7);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(1024,1024);
+  sunLight.shadow.camera.left=-16; sunLight.shadow.camera.right=16;
+  sunLight.shadow.camera.top=16; sunLight.shadow.camera.bottom=-16;
+  sunLight.shadow.camera.near=1; sunLight.shadow.camera.far=46;
+  sunLight.shadow.bias = -0.0025;
+  scene.add(sunLight);
+  scene.add(sunLight.target);
+
+  const ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 22, 16);
+  const ballMat = new THREE.MeshStandardMaterial({map:erzeugeBallTextur(), roughness:0.35, metalness:0.05});
+  ballMesh = new THREE.Mesh(ballGeo, ballMat);
+  ballMesh.castShadow = true;
+  scene.add(ballMesh);
+
+  sternfeld = baueSternfeld();
+  scene.add(sternfeld);
+
+  baueZielhilfe();
+  baueSchlaeger();
+  baueTrail();
+  baueGhostBall();
+  window.addEventListener('resize', resizeRenderer);
+}
+
+function erzeugeBallTextur(){
+  const c = document.createElement('canvas'); c.width=64; c.height=64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle='#f5f5ef'; ctx.fillRect(0,0,64,64);
+  ctx.fillStyle='rgba(0,0,0,0.10)';
+  for(let y=4;y<64;y+=8){
+    for(let x=4;x<64;x+=8){
+      const ox = (Math.round(y/8)%2===0)?0:4;
+      ctx.beginPath(); ctx.arc(x+ox,y,1.3,0,Math.PI*2); ctx.fill();
+    }
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function baueSternfeld(){
+  const n=650;
+  const positions = new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+    const theta = Math.random()*Math.PI*2;
+    const phi = Math.acos(Math.random()*2-1);
+    const r = 36+Math.random()*6;
+    positions[i*3]   = r*Math.sin(phi)*Math.cos(theta);
+    positions[i*3+1] = Math.abs(r*Math.sin(phi)*Math.sin(theta))+3;
+    positions[i*3+2] = r*Math.cos(phi);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions,3));
+  const mat = new THREE.PointsMaterial({color:0xffffff, size:0.32, sizeAttenuation:true, transparent:true, opacity:0.85});
+  const punkte = new THREE.Points(geo, mat);
+  punkte.visible = false;
+  return punkte;
+}
+
+function baueZielhilfe(){
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6),3));
+  const mat = new THREE.LineBasicMaterial({color:0xffffff, transparent:true, opacity:0.9});
+  aimLine = new THREE.Line(geo, mat);
+  aimLine.visible = false;
+  scene.add(aimLine);
+  const spGeo = new THREE.SphereGeometry(0.09,10,8);
+  const spMat = new THREE.MeshBasicMaterial({color:0xffe27a});
+  aimSpitze = new THREE.Mesh(spGeo, spMat);
+  aimSpitze.visible = false;
+  scene.add(aimSpitze);
+}
+
+function baueSchlaeger(){
+  schlaegerGruppe = new THREE.Group();
+  schlaegerPivot = new THREE.Group();
+  schlaegerPivot.position.set(0, 0.95, 0.12);
+
+  const schaftGeo = new THREE.CylinderGeometry(0.022,0.03,1.05,7);
+  const schaftMat = new THREE.MeshStandardMaterial({color:0xdedede, metalness:0.6, roughness:0.35});
+  const schaft = new THREE.Mesh(schaftGeo, schaftMat);
+  schaft.position.set(0,-0.5,0);
+  schaft.castShadow = true;
+  schlaegerPivot.add(schaft);
+
+  const kopfGeo = new THREE.BoxGeometry(0.17,0.11,0.06);
+  const kopfMat = new THREE.MeshStandardMaterial({color:0x262626, metalness:0.4, roughness:0.4});
+  const kopf = new THREE.Mesh(kopfGeo, kopfMat);
+  kopf.position.set(0,-1.04,0.01);
+  kopf.castShadow = true;
+  schlaegerPivot.add(kopf);
+
+  const griffGeo = new THREE.CylinderGeometry(0.032,0.032,0.16,7);
+  const griffMat = new THREE.MeshStandardMaterial({color:0x1c1c1c, roughness:0.85});
+  const griff = new THREE.Mesh(griffGeo, griffMat);
+  griff.position.set(0,0.05,0);
+  schlaegerPivot.add(griff);
+
+  schlaegerGruppe.add(schlaegerPivot);
+  schlaegerGruppe.visible = false;
+  scene.add(schlaegerGruppe);
+}
+
+function aktualisiereSchlaeger(zeit){
+  if(!schlaegerGruppe || !ballState) return;
+  const ballBereit = ballState.ruht && !ballState.imLoch && Spiel.zustand==='spielt';
+  if(!ballBereit && !schlaegerSchwungAktiv){ schlaegerGruppe.visible=false; return; }
+
+  schlaegerGruppe.visible = true;
+  schlaegerGruppe.position.copy(ballState.pos);
+  schlaegerGruppe.rotation.y = Spiel.aimAngle + Math.PI;
+
+  let winkel;
+  if(schlaegerSchwungAktiv){
+    const t = Math.min(1, (zeit-schlaegerSchwungStart)/SCHLAEGER_SCHWUNG_DAUER);
+    const von = SCHLAEGER_RUHEWINKEL + schlaegerSchwungVon;
+    const bis = SCHLAEGER_RUHEWINKEL - 0.5;
+    const te = t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2; // ease-in-out
+    winkel = von + (bis-von)*te;
+    if(t>=1) schlaegerSchwungAktiv = false;
+  } else {
+    winkel = SCHLAEGER_RUHEWINKEL + (ziehtGerade? aktuellePower*SCHLAEGER_MAX_BACKSWING : 0);
+  }
+  schlaegerPivot.rotation.x = winkel;
+}
+
+function baueTrail(){
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(14*3),3));
+  const mat = new THREE.LineBasicMaterial({color:0xffffff, transparent:true, opacity:0.3});
+  trailLine = new THREE.Line(geo, mat);
+  trailLine.visible = false;
+  scene.add(trailLine);
+}
+
+function aktualisiereTrail(){
+  const speed = ballState? Math.hypot(ballState.vel.x, ballState.vel.z) : 0;
+  if(ballState && speed>2.2 && !ballState.imLoch){
+    trailPunkte.push(ballState.pos.clone());
+    if(trailPunkte.length>14) trailPunkte.shift();
+  } else if(trailPunkte.length>0){
+    trailPunkte.shift();
+  }
+  if(trailPunkte.length>1){
+    trailLine.visible = true;
+    trailLine.geometry.setFromPoints(trailPunkte);
+    trailLine.material.opacity = Math.min(0.38, trailPunkte.length*0.03);
+  } else {
+    trailLine.visible = false;
+  }
+}
+
+function baueGhostBall(){
+  const geo = new THREE.SphereGeometry(BALL_RADIUS, 16, 12);
+  const mat = new THREE.MeshBasicMaterial({color:0x8fd3f4, transparent:true, opacity:0.38});
+  ghostBallMesh = new THREE.Mesh(geo, mat);
+  ghostBallMesh.visible = false;
+  scene.add(ghostBallMesh);
+}
+
+function ghostAufzeichnungStarten(){
+  ghostAufnahme = [];
+  letzteGhostAufnahmeZeit = -999;
+}
+
+function ghostAufzeichnen(zeit){
+  if(!ballState || zeit-letzteGhostAufnahmeZeit < GHOST_ABTASTRATE || ghostAufnahme.length>=GHOST_MAX_PUNKTE) return;
+  letzteGhostAufnahmeZeit = zeit;
+  ghostAufnahme.push([
+    Math.round((zeit-Spiel.holeLoadZeit)*100)/100,
+    Math.round(ballState.pos.x*100)/100,
+    Math.round(ballState.pos.y*100)/100,
+    Math.round(ballState.pos.z*100)/100
+  ]);
+}
+
+function ghostWiedergabeAktualisieren(zeit){
+  if(!ghostBallMesh) return;
+  if(!ghostWiedergabe || ghostWiedergabe.length<2){ ghostBallMesh.visible=false; return; }
+  const t = zeit - Spiel.holeLoadZeit;
+  const letzte = ghostWiedergabe[ghostWiedergabe.length-1];
+  if(t<0 || t>letzte[0]+0.6){ ghostBallMesh.visible=false; return; }
+  let i=0;
+  while(i<ghostWiedergabe.length-1 && ghostWiedergabe[i+1][0]<t) i++;
+  const a=ghostWiedergabe[i], b=ghostWiedergabe[Math.min(i+1,ghostWiedergabe.length-1)];
+  let frac = 0;
+  if(b[0]>a[0]) frac = Math.max(0,Math.min(1,(t-a[0])/(b[0]-a[0])));
+  ghostBallMesh.position.set(a[1]+(b[1]-a[1])*frac, a[2]+(b[2]-a[2])*frac, a[3]+(b[3]-a[3])*frac);
+  ghostBallMesh.visible = true;
+}
+
+function resizeRenderer(){
+  const w = window.innerWidth, h = window.innerHeight;
+  if(renderer) renderer.setSize(w,h,false);
+  if(camera){ camera.aspect = w/Math.max(1,h); camera.updateProjectionMatrix(); }
+}
+
+function erzeugeHimmelTextur(obenHex, untenHex){
+  const c = document.createElement('canvas'); c.width=8; c.height=256;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0,0,0,256);
+  const oben = '#'+obenHex.toString(16).padStart(6,'0');
+  const unten = '#'+untenHex.toString(16).padStart(6,'0');
+  grad.addColorStop(0, oben);
+  grad.addColorStop(1, unten);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,8,256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function aktualisiereUmgebung(weltIdx){
+  const thema = WELT_THEMEN[weltIdx];
+  scene.background = erzeugeHimmelTextur(thema.himmel, thema.himmelUnten||thema.himmel);
+  scene.fog = new THREE.Fog(thema.himmelUnten||thema.himmel, 20, 42);
+  ambientLight.color.setHex(thema.ambient);
+  ambientLight.intensity = weltIdx===2?0.5:0.78;
+  sunLight.color.setHex(thema.licht);
+  sunLight.intensity = weltIdx===2?0.85:1.15;
+  baueAmbientePartikel(weltIdx);
+}
+
+function baueAmbientePartikel(weltIdx){
+  if(ambientPartikelSystem){ scene.remove(ambientPartikelSystem); ambientPartikelSystem.geometry.dispose(); ambientPartikelSystem.material.dispose(); }
+  const n = weltIdx===1?38:48;
+  const positions = new Float32Array(n*3);
+  const geschwindigkeiten = [];
+  for(let i=0;i<n;i++){
+    positions[i*3]   = (Math.random()-0.5)*26;
+    positions[i*3+1] = Math.random()*6.5+0.3;
+    positions[i*3+2] = (Math.random()-0.5)*30;
+    geschwindigkeiten.push({
+      x:(Math.random()-0.5)*(weltIdx===1?1.1:0.22),
+      y:weltIdx===0? -0.22-Math.random()*0.18 : (weltIdx===2? 0.05+Math.random()*0.06 : -0.02),
+      z:(Math.random()-0.5)*(weltIdx===1?0.3:0.2)
+    });
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions,3));
+  const farbe = weltIdx===0?0xfff2c2:(weltIdx===1?0xe8c890:0x9fd8ff);
+  const mat = new THREE.PointsMaterial({color:farbe, size:weltIdx===1?0.1:0.055, transparent:true, opacity:weltIdx===1?0.32:0.55, sizeAttenuation:true});
+  ambientPartikelSystem = new THREE.Points(geo, mat);
+  ambientPartikelSystem.userData.geschwindigkeiten = geschwindigkeiten;
+  scene.add(ambientPartikelSystem);
+  ambientPartikelWelt = weltIdx;
+}
+
+function aktualisiereAmbientePartikel(dt){
+  if(!ambientPartikelSystem) return;
+  const pos = ambientPartikelSystem.geometry.attributes.position;
+  const vel = ambientPartikelSystem.userData.geschwindigkeiten;
+  for(let i=0;i<vel.length;i++){
+    let x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i);
+    x += vel[i].x*dt; y += vel[i].y*dt; z += vel[i].z*dt;
+    if(y<0.15){ y=6.5; x=(Math.random()-0.5)*26; z=(Math.random()-0.5)*30; }
+    if(y>7){ y=0.3; }
+    if(Math.abs(x)>14) x = -Math.sign(x)*14;
+    if(Math.abs(z)>16) z = -Math.sign(z)*16;
+    pos.setXYZ(i,x,y,z);
+  }
+  pos.needsUpdate = true;
+}
+
+// Gelegentliche Ambiente-Einwürfe passend zur Welt (kein echtes Loop, sondern zufällige Einzeltöne)
+let naechsterAmbienteTon = 0;
+function aktualisiereAmbienteTon(zeit, weltIdx){
+  if(zeit < naechsterAmbienteTon) return;
+  naechsterAmbienteTon = zeit + 3.5 + Math.random()*5;
+  if(weltIdx===0) Audio_.ambienteGarten();
+  else if(weltIdx===1) Audio_.ambienteWueste();
+  else Audio_.ambienteKosmo();
+}
+
+// ------------------------------------------------------------
+// LOCH LADEN
+// ------------------------------------------------------------
+function aktuellesLevelDaten(){
+  return Spiel.istGeheimloch ? GEHEIMLOCH : LEVELS[Spiel.aktuellesLoch-1];
+}
+
+function ladeLoch(id, modus){
+  Spiel.istGeheimloch = false;
+  if(physikAktuell) entferneLevel(scene, physikAktuell);
+  const daten = LEVELS[id-1];
+  physikAktuell = baueLevel(scene, daten);
+  physikAktuell.schwebendeDeko = [];
+  physikAktuell.gruppe.traverse(o=>{ if(o.userData && o.userData.schweben) physikAktuell.schwebendeDeko.push(o); });
+
+  ballState = erzeugePhysikZustand();
+  ballState.pos.set(daten.start.x, (daten.start.y||0.4), daten.start.z);
+  ballState.schlagVorPos.copy(ballState.pos);
+  ballState.letzteSicherePos.copy(ballState.pos);
+  ballMesh.position.copy(ballState.pos);
+  ballMesh.scale.setScalar(1);
+  letzterRuhtStatus = true;
+
+  Spiel.aktuellesLoch = id;
+  Spiel.schlaege = 0;
+  Spiel.modus = modus||'runde';
+  Spiel.holeLoadZeit = performance.now()/1000;
+  richteZumLoch();
+  ghostAufzeichnungStarten();
+  ghostWiedergabe = (SAVE.ghosts && SAVE.ghosts[id]) ? SAVE.ghosts[id] : null;
+  trailPunkte = [];
+
+  if(daten.welt !== Spiel.letzterWeltIdx){
+    aktualisiereUmgebung(daten.welt);
+    Audio_.starteMusik(daten.welt);
+    Spiel.letzterWeltIdx = daten.welt;
+  }
+  sternfeld.visible = (daten.welt===2);
+
+  zeigeNur('spielt');
+  aktualisiereHUD();
+  setzeVersteckt('richtungshinweis', false);
+}
+
+function richteZumLoch(){
+  const dx = physikAktuell.holePos.x-ballState.pos.x;
+  const dz = physikAktuell.holePos.z-ballState.pos.z;
+  Spiel.aimAngle = Math.atan2(dx,-dz);
+}
+
+function ladeGeheimloch(){
+  Spiel.istGeheimloch = true;
+  if(physikAktuell) entferneLevel(scene, physikAktuell);
+  const daten = GEHEIMLOCH;
+  physikAktuell = baueLevel(scene, daten);
+  physikAktuell.schwebendeDeko = [];
+  physikAktuell.gruppe.traverse(o=>{ if(o.userData && o.userData.schweben) physikAktuell.schwebendeDeko.push(o); });
+
+  ballState = erzeugePhysikZustand();
+  ballState.pos.set(daten.start.x, daten.start.y||0.4, daten.start.z);
+  ballState.schlagVorPos.copy(ballState.pos);
+  ballState.letzteSicherePos.copy(ballState.pos);
+  ballMesh.position.copy(ballState.pos);
+  ballMesh.scale.setScalar(1);
+  letzterRuhtStatus = true;
+
+  Spiel.aktuellesLoch = 'geheim';
+  Spiel.schlaege = 0;
+  Spiel.modus = 'geheim';
+  Spiel.holeLoadZeit = performance.now()/1000;
+  richteZumLoch();
+  ghostAufzeichnungStarten();
+  ghostWiedergabe = (SAVE.geheimlochGhost) ? SAVE.geheimlochGhost : null;
+  trailPunkte = [];
+
+  aktualisiereUmgebung(daten.welt);
+  Audio_.starteMusik(daten.welt);
+  Spiel.letzterWeltIdx = daten.welt;
+  sternfeld.visible = true;
+
+  zeigeNur('spielt');
+  aktualisiereHUD();
+  setzeVersteckt('richtungshinweis', false);
+}
+
+// ------------------------------------------------------------
+// UI-ZUSTANDSWECHSEL
+// ------------------------------------------------------------
+const OVERLAY_IDS = ['menu-hauptmenu','menu-anleitung','menu-lochauswahl','menu-bestenliste','menu-erfolge','menu-pause','menu-lochgeschafft','menu-rundefertig'];
+const ZUSTAND_ZU_OVERLAY = {
+  hauptmenu:'menu-hauptmenu', anleitung:'menu-anleitung', lochauswahl:'menu-lochauswahl',
+  bestenliste:'menu-bestenliste', erfolge:'menu-erfolge', pause:'menu-pause', lochgeschafft:'menu-lochgeschafft', rundefertig:'menu-rundefertig'
+};
+function zeigeNur(zustand){
+  Spiel.zustand = zustand;
+  OVERLAY_IDS.forEach(id=> document.getElementById(id).classList.remove('aktiv'));
+  if(ZUSTAND_ZU_OVERLAY[zustand]) document.getElementById(ZUSTAND_ZU_OVERLAY[zustand]).classList.add('aktiv');
+  if(zustand==='hauptmenu') setzeVersteckt('btn-geheimloch', !SAVE.geheimlochFrei);
+  const hudSichtbar = (zustand==='spielt');
+  setzeVersteckt('hud', !hudSichtbar);
+  setzeVersteckt('kamera-btn', !hudSichtbar);
+  if(!hudSichtbar) setzeVersteckt('richtungshinweis', true);
+  setzeVersteckt('schlagzahl-anzeige', !hudSichtbar || Spiel.schlaege===0);
+}
+function setzeVersteckt(id, versteckt){
+  const el = document.getElementById(id);
+  if(!el) return;
+  if(versteckt) el.classList.add('versteckt'); else el.classList.remove('versteckt');
+}
+
+// ------------------------------------------------------------
+// INPUT (Zeigen/Ziehen = Zielen + Kraft, kombiniert mit Kameradrehung)
+// ------------------------------------------------------------
+let ziehtGerade = false;
+let zugStartX=0, zugStartY=0, aimAngleBeiStart=0, aktuellePower=0, maxZugPixel=200;
+
+function berechneAimDir(){
+  return { x:Math.sin(Spiel.aimAngle), z:-Math.cos(Spiel.aimAngle) };
+}
+
+function aktualisiereZielhilfeAnzeige(){
+  const dir = berechneAimDir();
+  const laenge = 1.1+aktuellePower*2.6;
+  const p1 = ballState.pos.clone(); p1.y += 0.02;
+  const p2 = p1.clone(); p2.x += dir.x*laenge; p2.z += dir.z*laenge;
+  aimLine.geometry.setFromPoints([p1,p2]);
+  aimLine.visible = true;
+  aimSpitze.position.copy(p2);
+  aimSpitze.visible = true;
+}
+
+function initInput(){
+  const canvas = document.getElementById('gl');
+  canvas.addEventListener('pointerdown', (e)=>{
+    Audio_.resume();
+    if(Spiel.zustand!=='spielt' || !ballState || !ballState.ruht || ballState.imLoch) return;
+    ziehtGerade = true;
+    zugStartX = e.clientX; zugStartY = e.clientY;
+    aimAngleBeiStart = Spiel.aimAngle;
+    maxZugPixel = Math.min(window.innerWidth, window.innerHeight)*MAX_ZUG_ANTEIL;
+    try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
+    setzeVersteckt('richtungshinweis', true);
+  });
+  canvas.addEventListener('pointermove', (e)=>{
+    if(!ziehtGerade) return;
+    const dx = e.clientX-zugStartX, dy = e.clientY-zugStartY;
+    Spiel.aimAngle = aimAngleBeiStart - dx*AIM_SENSITIVITY;
+    const zug = Math.max(0, dy);
+    aktuellePower = Math.min(1, zug/maxZugPixel);
+    aktualisiereZielhilfeAnzeige();
+    document.getElementById('kraftmesser-fuell').style.width = (aktuellePower*100)+'%';
+    document.getElementById('kraftmesser-wrap').classList.add('sichtbar');
+  });
+  const zugEnde = ()=>{
+    if(!ziehtGerade) return;
+    ziehtGerade = false;
+    document.getElementById('kraftmesser-wrap').classList.remove('sichtbar');
+    if(aktuellePower > MIN_POWER && ballState && ballState.ruht){
+      const dir = berechneAimDir();
+      Spiel.schlaege++;
+      SAVE.schuesseGesamt = (SAVE.schuesseGesamt||0)+1;
+      schlaegerSchwungAktiv = true;
+      schlaegerSchwungStart = performance.now()/1000;
+      schlaegerSchwungVon = aktuellePower*SCHLAEGER_MAX_BACKSWING;
+      Audio_.putterSchwung(aktuellePower);
+      ballAnstossen(ballState, dir.x, dir.z, aktuellePower*MAX_SCHLAGKRAFT);
+      aktualisiereHUD();
+      setzeVersteckt('schlagzahl-anzeige', false);
+    } else {
+      setzeVersteckt('richtungshinweis', false);
+    }
+    aktuellePower = 0;
+    aimLine.visible=false; aimSpitze.visible=false;
+  };
+  canvas.addEventListener('pointerup', zugEnde);
+  canvas.addEventListener('pointercancel', zugEnde);
+
+  document.getElementById('kamera-btn').addEventListener('click', ()=>{
+    Spiel.kameraModus = Spiel.kameraModus==='verfolger' ? 'vogel' : 'verfolger';
+    Audio_.uiKlick();
+  });
+}
+
+// ------------------------------------------------------------
+// KAMERA-UPDATE
+// ------------------------------------------------------------
+function aktualisiereKamera(dt){
+  const dir = berechneAimDir();
+  let zielPos, zielLookAt;
+  if(Spiel.kameraModus==='vogel'){
+    zielPos = new THREE.Vector3(ballState.pos.x, ballState.pos.y+13.5, ballState.pos.z+3.5);
+    zielLookAt = ballState.pos.clone();
+  } else {
+    zielPos = new THREE.Vector3(
+      ballState.pos.x - dir.x*KAMERA_ABSTAND,
+      ballState.pos.y + KAMERA_HOEHE,
+      ballState.pos.z - dir.z*KAMERA_ABSTAND
+    );
+    zielLookAt = new THREE.Vector3(
+      ballState.pos.x + dir.x*KAMERA_VORAUS,
+      ballState.pos.y+0.25,
+      ballState.pos.z + dir.z*KAMERA_VORAUS
+    );
+  }
+  const lerpFaktor = Math.min(1, dt*9.5);
+  camera.position.lerp(zielPos, lerpFaktor);
+  if(!camera.userData.lookTarget) camera.userData.lookTarget = zielLookAt.clone();
+  camera.userData.lookTarget.lerp(zielLookAt, lerpFaktor);
+  camera.lookAt(camera.userData.lookTarget);
+}
+
+// ------------------------------------------------------------
+// HUD
+// ------------------------------------------------------------
+function aktualisiereHUD(){
+  document.getElementById('hud-loch').textContent = Spiel.istGeheimloch ? '🌙 Geheim' : (Spiel.aktuellesLoch+' / 18');
+  document.getElementById('hud-schlaege').textContent = Spiel.schlaege;
+  document.getElementById('hud-par').textContent = aktuellesLevelDaten().par;
+  document.getElementById('schlagzahl-anzeige').textContent = Spiel.schlaege+' Schlag'+(Spiel.schlaege===1?'':'e');
+}
+
+function zeigeToast(text){
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.classList.add('zeigen');
+  clearTimeout(el._timer);
+  el._timer = setTimeout(()=>el.classList.remove('zeigen'), 2200);
+}
+
+// ------------------------------------------------------------
+// EREIGNIS-BEHANDLUNG
+// ------------------------------------------------------------
+function behandleEreignis(ereignis){
+  if(!ereignis || !ereignis.ereignis) return;
+  if(ereignis.ereignis==='wasser' || ereignis.ereignis==='fallen'){
+    Spiel.schlaege++;
+    Spiel.rundeOhneSchaden = false;
+    aktualisiereHUD();
+    zeigeToast(ereignis.ereignis==='wasser' ? '+1 Strafschlag – ins Wasser gefallen' : '+1 Strafschlag – abgestürzt');
+    richteZumLoch();
+    setzeVersteckt('richtungshinweis', false);
+  } else if(ereignis.ereignis==='loch'){
+    behandleLochGeschafft();
+  }
+}
+
+function bewertung(schlaege, par){
+  const diff = schlaege-par;
+  if(schlaege===1) return {text:'LOCH-IN-EINS!', klasse:'perfekt', hio:true};
+  if(diff<=-2) return {text:'ADLER!', klasse:'perfekt'};
+  if(diff===-1) return {text:'BIRDIE!', klasse:'gut'};
+  if(diff===0) return {text:'PAR', klasse:'ok'};
+  if(diff===1) return {text:'BOGEY', klasse:'schlecht'};
+  return {text:'DOPPEL-BOGEY', klasse:'schlecht'};
+}
+
+function zeigePartikelBurst(){
+  const farben=[0xe3a940,0xc1443c,0x57b874,0xffffff,0x6fd3ff];
+  const basis = physikAktuell.holePos;
+  for(let i=0;i<22;i++){
+    const geo = new THREE.BoxGeometry(0.09,0.09,0.09);
+    const mat = new THREE.MeshBasicMaterial({color:farben[i%farben.length], transparent:true});
+    const mesh = new THREE.Mesh(geo,mat);
+    mesh.position.set(basis.x,0.4,basis.z);
+    const winkel = Math.random()*Math.PI*2;
+    const speed = 1.6+Math.random()*2.6;
+    scene.add(mesh);
+    aktivePartikel.push({
+      mesh, leben:0, maxLeben:1.1+Math.random()*0.5,
+      vx:Math.cos(winkel)*speed, vy:3.6+Math.random()*2.2, vz:Math.sin(winkel)*speed
+    });
+  }
+}
+function aktualisierePartikel(dt){
+  for(let i=aktivePartikel.length-1;i>=0;i--){
+    const p = aktivePartikel[i];
+    p.leben += dt;
+    p.vy -= 8*dt;
+    p.mesh.position.x += p.vx*dt;
+    p.mesh.position.y += p.vy*dt;
+    p.mesh.position.z += p.vz*dt;
+    p.mesh.rotation.x += dt*6; p.mesh.rotation.y += dt*4;
+    const t = p.leben/p.maxLeben;
+    p.mesh.material.opacity = Math.max(0,1-t);
+    if(p.leben>=p.maxLeben){
+      scene.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose();
+      aktivePartikel.splice(i,1);
+    }
+  }
+}
+
+function behandleLochGeschafft(){
+  const par = aktuellesLevelDaten().par;
+  const wert = bewertung(Spiel.schlaege, par);
+  if(wert.hio) Audio_.holeInOneFanfare(); else Audio_.fanfare(Spiel.schlaege<=par);
+  zeigePartikelBurst();
+
+  if(Spiel.istGeheimloch){
+    document.getElementById('btn-naechstes-loch').textContent = 'Fertig';
+    const bisherGeheim = SAVE.geheimlochBest;
+    if(bisherGeheim===undefined || Spiel.schlaege<bisherGeheim){
+      SAVE.geheimlochBest = Spiel.schlaege;
+      SAVE.geheimlochGhost = ghostAufnahme;
+    }
+    speichereSpeicherstand();
+    document.getElementById('lg-lochnummer').textContent = '🌙 GEHEIMLOCH';
+    const tagEl2 = document.getElementById('lg-wertung');
+    tagEl2.textContent = wert.text;
+    tagEl2.className = 'wertung-tag '+wert.klasse;
+    document.getElementById('lg-schlaege').textContent = Spiel.schlaege;
+    document.getElementById('lg-par').textContent = par;
+    document.getElementById('lg-gesamt').textContent = Spiel.schlaege;
+    setTimeout(()=>{ zeigeNur('lochgeschafft'); }, 550);
+    return;
+  }
+
+  const bandenschuss = (ballState.bandenZaehler||0)>=2;
+  document.getElementById('btn-naechstes-loch').textContent = 'Nächstes Loch';
+  if(bandenschuss){
+    SAVE.bandenschuesseGesamt = (SAVE.bandenschuesseGesamt||0)+1;
+    Audio_.bandenschussBonus();
+    setTimeout(()=>zeigeToast('🎯 Bandenschuss-Bonus!'), 900);
+  }
+
+  Spiel.rundenSchlaege.push(Spiel.schlaege);
+  Spiel.gesamtSchlaege += Spiel.schlaege;
+
+  if(Spiel.schlaege<=par){
+    Spiel.serie++;
+    if(Spiel.serie>=3) setTimeout(()=>zeigeToast('🔥 '+Spiel.serie+'er-Serie!'), bandenschuss?1500:900);
+  } else {
+    Spiel.serie = 0;
+  }
+
+  const bisher = SAVE.bestPerHole[Spiel.aktuellesLoch];
+  const neuerBest = (bisher===undefined || Spiel.schlaege<bisher);
+  if(neuerBest){
+    SAVE.bestPerHole[Spiel.aktuellesLoch]=Spiel.schlaege;
+    SAVE.ghosts[Spiel.aktuellesLoch] = ghostAufnahme;
+  }
+  if(Spiel.aktuellesLoch>=SAVE.maxFreigeschaltet && Spiel.aktuellesLoch<18){
+    SAVE.maxFreigeschaltet = Spiel.aktuellesLoch+1;
+  }
+  if(Spiel.schlaege===1) schalteErfolgFrei('hole_in_one');
+  if(Spiel.schlaege-par<=-2) schalteErfolgFrei('erster_adler');
+  pruefeErfolge();
+  pruefeGeheimlochFreischaltung();
+  speichereSpeicherstand();
+
+  document.getElementById('lg-lochnummer').textContent = 'LOCH '+Spiel.aktuellesLoch;
+  const tagEl = document.getElementById('lg-wertung');
+  tagEl.textContent = wert.text;
+  tagEl.className = 'wertung-tag '+wert.klasse;
+  document.getElementById('lg-schlaege').textContent = Spiel.schlaege;
+  document.getElementById('lg-par').textContent = par;
+  document.getElementById('lg-gesamt').textContent = Spiel.gesamtSchlaege;
+
+  setTimeout(()=>{ zeigeNur('lochgeschafft'); }, 550);
+}
+
+function naechstesLoch(){
+  if(Spiel.istGeheimloch){
+    Audio_.stoppeMusik(); Spiel.letzterWeltIdx=-1;
+    zeigeNur('hauptmenu');
+    return;
+  }
+  if(Spiel.aktuellesLoch<18){
+    ladeLoch(Spiel.aktuellesLoch+1, Spiel.modus);
+  } else {
+    beendeRunde();
+  }
+}
+
+function beendeRunde(){
+  const gesamtPar = LEVELS.slice(0,Spiel.rundenSchlaege.length).reduce((a,l)=>a+l.par,0);
+  const diff = Spiel.gesamtSchlaege-gesamtPar;
+  document.getElementById('rf-gesamt').textContent = Spiel.gesamtSchlaege;
+  document.getElementById('rf-par').textContent = gesamtPar;
+  document.getElementById('rf-diff').textContent = (diff>0?'+':'')+diff;
+
+  let neuerRekord = false;
+  if(Spiel.modus==='runde' && Spiel.rundenSchlaege.length===18){
+    SAVE.bestenliste.push({datum:neuesDatum(), gesamt:Spiel.gesamtSchlaege, diff});
+    SAVE.bestenliste.sort((a,b)=>a.gesamt-b.gesamt);
+    SAVE.bestenliste = SAVE.bestenliste.slice(0,10);
+    neuerRekord = SAVE.bestenliste[0] && SAVE.bestenliste[0].gesamt===Spiel.gesamtSchlaege;
+    schalteErfolgFrei('volle_runde');
+    if(diff<0) schalteErfolgFrei('unter_par');
+    if(Spiel.rundeOhneSchaden) schalteErfolgFrei('trockene_runde');
+    pruefeErfolge();
+    speichereSpeicherstand();
+  }
+  document.getElementById('rf-neuerrekord').textContent = neuerRekord? 'Neuer Rekord!' : '18 Löcher gespielt';
+  zeigeNur('rundefertig');
+}
+
+function neuesDatum(){
+  try{ return new Date().toLocaleDateString('de-DE'); }catch(e){ return ''; }
+}
+
+// ------------------------------------------------------------
+// LOCHAUSWAHL & BESTENLISTE UI
+// ------------------------------------------------------------
+function baueLochauswahlUI(){
+  const tabsEl = document.getElementById('weltentabs');
+  tabsEl.innerHTML='';
+  WELT_NAMEN.forEach((name,i)=>{
+    const tab = document.createElement('div');
+    tab.className = 'weltentab'+(i===aktiverWeltTab?' aktiv':'');
+    tab.textContent = name;
+    tab.addEventListener('click', ()=>{ aktiverWeltTab=i; Audio_.uiKlick(); baueLochauswahlUI(); });
+    tabsEl.appendChild(tab);
+  });
+
+  const gridEl = document.getElementById('lochgrid');
+  gridEl.innerHTML='';
+  LEVELS.filter(l=>l.welt===aktiverWeltTab).forEach(l=>{
+    const kachel = document.createElement('div');
+    const gesperrt = l.id>SAVE.maxFreigeschaltet;
+    kachel.className = 'lochkachel'+(gesperrt?' gesperrt':'');
+    const best = SAVE.bestPerHole[l.id];
+    let sterne = '';
+    if(best!==undefined){
+      const diff = best-l.par;
+      sterne = diff<=-1? '★★★' : diff===0? '★★' : '★';
+    }
+    kachel.innerHTML = '<div>'+l.id+'</div><div class="sterne">'+sterne+'</div>';
+    if(!gesperrt){
+      kachel.addEventListener('click', ()=>{ Audio_.uiKlick(); ladeLoch(l.id,'einzelloch'); });
+    }
+    gridEl.appendChild(kachel);
+  });
+}
+
+function baueBestenlisteUI(){
+  const tab = document.getElementById('bestenliste-tabelle');
+  tab.innerHTML='';
+  if(SAVE.bestenliste.length===0){
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td colspan="2" style="text-align:center; opacity:0.7;">Noch keine komplette Runde gespielt</td>';
+    tab.appendChild(tr);
+    return;
+  }
+  SAVE.bestenliste.forEach((e,i)=>{
+    const tr = document.createElement('tr');
+    const diffTxt = (e.diff>0?'+':'')+e.diff;
+    tr.innerHTML = '<td>'+(i+1)+'. '+e.datum+'</td><td>'+e.gesamt+' ('+diffTxt+')</td>';
+    tab.appendChild(tr);
+  });
+}
+
+function baueErfolgeUI(){
+  const liste = document.getElementById('erfolge-liste');
+  liste.innerHTML='';
+  let frei=0;
+  ERFOLGE_DEFINITIONEN.forEach(def=>{
+    const istFrei = !!SAVE.erfolge[def.id];
+    if(istFrei) frei++;
+    const el = document.createElement('div');
+    el.className = 'erfolg-eintrag '+(istFrei?'frei':'gesperrt');
+    el.innerHTML = '<div class="erfolg-icon">'+def.icon+'</div>'+
+      '<div class="erfolg-text"><div class="titel">'+def.titel+'</div>'+
+      '<div class="beschreibung">'+(istFrei?def.beschreibung:'???')+'</div></div>';
+    liste.appendChild(el);
+  });
+  document.getElementById('erfolge-fortschritt').textContent = frei+' / '+ERFOLGE_DEFINITIONEN.length+' freigeschaltet';
+}
+
+// ------------------------------------------------------------
+// BUTTON-VERDRAHTUNG
+// ------------------------------------------------------------
+function initUI(){
+  const klick = (id, fn)=>{
+    const el = document.getElementById(id);
+    el.addEventListener('click', ()=>{ Audio_.resume(); Audio_.uiKlick(); fn(); });
+  };
+
+  klick('btn-neues-spiel', ()=>{ Spiel.rundenSchlaege=[]; Spiel.gesamtSchlaege=0; Spiel.rundeOhneSchaden=true; Spiel.serie=0; ladeLoch(1,'runde'); });
+  klick('btn-lochauswahl', ()=>{ aktiverWeltTab = LEVELS[Spiel.aktuellesLoch-1]?LEVELS[Spiel.aktuellesLoch-1].welt:0; baueLochauswahlUI(); zeigeNur('lochauswahl'); });
+  klick('btn-bestenliste', ()=>{ baueBestenlisteUI(); zeigeNur('bestenliste'); });
+  klick('btn-erfolge', ()=>{ baueErfolgeUI(); zeigeNur('erfolge'); });
+  klick('btn-geheimloch', ()=> ladeGeheimloch());
+  klick('btn-anleitung', ()=>zeigeNur('anleitung'));
+  klick('btn-anleitung-zurueck', ()=>zeigeNur('hauptmenu'));
+  klick('btn-lochauswahl-zurueck', ()=>zeigeNur('hauptmenu'));
+  klick('btn-bestenliste-zurueck', ()=>zeigeNur('hauptmenu'));
+  klick('btn-erfolge-zurueck', ()=>zeigeNur('hauptmenu'));
+
+  klick('btn-weiterspielen', ()=>zeigeNur('spielt'));
+  klick('btn-neustart-loch', ()=> Spiel.istGeheimloch ? ladeGeheimloch() : ladeLoch(Spiel.aktuellesLoch, Spiel.modus));
+  klick('btn-pause-hauptmenu', ()=>{ Audio_.stoppeMusik(); Spiel.letzterWeltIdx=-1; zeigeNur('hauptmenu'); });
+
+  klick('btn-naechstes-loch', naechstesLoch);
+  klick('btn-lochgeschafft-menu', ()=>{ Audio_.stoppeMusik(); Spiel.letzterWeltIdx=-1; zeigeNur('hauptmenu'); });
+
+  klick('btn-rf-nochmal', ()=>{ Spiel.rundenSchlaege=[]; Spiel.gesamtSchlaege=0; Spiel.rundeOhneSchaden=true; Spiel.serie=0; ladeLoch(1,'runde'); });
+  klick('btn-rf-menu', ()=>{ Audio_.stoppeMusik(); Spiel.letzterWeltIdx=-1; zeigeNur('hauptmenu'); });
+
+  document.getElementById('hud-pause').addEventListener('click', ()=>{ Audio_.uiKlick(); zeigeNur('pause'); });
+
+  document.getElementById('mute-btn').textContent = SAVE.stumm? '🔇':'🔊';
+  if(SAVE.stumm) Audio_.setStumm(true);
+  document.getElementById('mute-btn').addEventListener('click', ()=>{
+    const neu = !Audio_.stumm;
+    Audio_.setStumm(neu); SAVE.stumm=neu; speichereSpeicherstand();
+    document.getElementById('mute-btn').textContent = neu?'🔇':'🔊';
+  });
+}
+
+// ------------------------------------------------------------
+// HAUPTSCHLEIFE
+// ------------------------------------------------------------
+let letzterZeitstempel = null;
+function hauptSchleife(){
+  requestAnimationFrame(hauptSchleife);
+  const jetzt = performance.now();
+  if(letzterZeitstempel===null) letzterZeitstempel = jetzt;
+  let dt = (jetzt-letzterZeitstempel)/1000;
+  letzterZeitstempel = jetzt;
+  dt = Math.min(dt, 1/30);
+  const zeit = jetzt/1000;
+
+  if(Spiel.zustand==='spielt' && ballState && physikAktuell){
+    const ereignis = updateBallPhysik(ballState, physikAktuell, dt, zeit);
+    behandleEreignis(ereignis);
+
+    if(ballState.imLoch){
+      const t = Math.min(1, (zeit-(ballState.imLochAnimStart!==undefined?ballState.imLochAnimStart:zeit))/0.5);
+      ballMesh.position.set(ballState.pos.x, ballState.pos.y-t*0.35, ballState.pos.z);
+      ballMesh.scale.setScalar(1-t);
+    } else {
+      ballMesh.position.copy(ballState.pos);
+      ballMesh.scale.setScalar(1);
+    }
+
+    if(letzterRuhtStatus===false && ballState.ruht===true && !ballState.imLoch){
+      richteZumLoch();
+      setzeVersteckt('richtungshinweis', false);
+    }
+    letzterRuhtStatus = ballState.ruht;
+
+    if(physikAktuell.fahne) physikAktuell.fahne.fahne.rotation.y = Math.sin(zeit*3)*0.35;
+    physikAktuell.schwebendeDeko.forEach((d,i)=>{
+      d.position.y = (d.userData.basisY||0.5) + Math.sin(zeit*1.6+i)*0.18;
+      d.rotation.y += dt*0.6;
+    });
+
+    ghostAufzeichnen(zeit);
+    ghostWiedergabeAktualisieren(zeit);
+    aktualisiereSchlaeger(zeit);
+    aktualisiereTrail();
+    aktualisiereAmbientePartikel(dt);
+    aktualisiereAmbienteTon(zeit, LEVELS[Spiel.aktuellesLoch-1].welt);
+
+    aktualisiereKamera(dt);
+    if(ziehtGerade) aktualisiereZielhilfeAnzeige();
+  }
+  aktualisierePartikel(dt);
+  if(renderer && scene && camera) renderer.render(scene, camera);
+}
+
+// ------------------------------------------------------------
+// BOOT
+// ------------------------------------------------------------
+function starteSpiel(){
+  initSzene();
+  initInput();
+  initUI();
+  Audio_.init();
+
+  let fortschritt = 0;
+  const ladebalken = document.getElementById('ladebalken-innen');
+  const ladeIntervall = setInterval(()=>{
+    fortschritt += 10+Math.random()*16;
+    if(fortschritt>=100){
+      fortschritt=100;
+      clearInterval(ladeIntervall);
+      setTimeout(()=>{
+        const wrap = document.getElementById('ladebalken-wrap');
+        wrap.style.display='none';
+        zeigeNur('hauptmenu');
+      }, 180);
+    }
+    ladebalken.style.width = fortschritt+'%';
+  }, 90);
+
+  requestAnimationFrame(hauptSchleife);
+}
+
+if(typeof window!=='undefined'){
+  if(document.readyState==='complete' || document.readyState==='interactive'){
+    starteSpiel();
+  } else {
+    window.addEventListener('DOMContentLoaded', starteSpiel);
+  }
+}
+
+</script>
+</body>
+</html>
